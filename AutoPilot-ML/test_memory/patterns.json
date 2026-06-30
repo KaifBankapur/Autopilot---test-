@@ -1,0 +1,48 @@
+{
+  "ModuleNotFoundError: No module named 'fastapi'": {
+    "fix_type": "pip_install",
+    "package": "fastapi",
+    "description": "Install missing FastAPI package",
+    "success_count": 10,
+    "last_used": "2026-06-15T13:19:39.521150",
+    "created": "2026-06-15T13:19:39.521150"
+  },
+  "ModuleNotFoundError: No module named 'gradio'": {
+    "fix_type": "pip_install",
+    "package": "gradio",
+    "description": "Install missing Gradio package",
+    "success_count": 8,
+    "last_used": "2026-06-15T13:19:39.521150",
+    "created": "2026-06-15T13:19:39.521150"
+  },
+  "ModuleNotFoundError: No module named 'uvicorn'": {
+    "fix_type": "pip_install",
+    "package": "uvicorn[standard]",
+    "description": "Install missing Uvicorn package",
+    "success_count": 7,
+    "last_used": "2026-06-15T13:19:39.521150",
+    "created": "2026-06-15T13:19:39.521150"
+  },
+  "Address already in use": {
+    "fix_type": "change_port",
+    "service": "backend",
+    "description": "Change port because it's already in use",
+    "success_count": 5,
+    "last_used": "2026-06-15T13:19:39.521150",
+    "created": "2026-06-15T13:19:39.521150"
+  },
+  "Connection refused": {
+    "fix_type": "wait_retry",
+    "description": "Wait and retry connection",
+    "success_count": 12,
+    "last_used": "2026-06-15T13:19:39.521150",
+    "created": "2026-06-15T13:19:39.521150"
+  },
+  "FileNotFoundError": {
+    "fix_type": "create_file",
+    "description": "Create missing file",
+    "success_count": 3,
+    "last_used": "2026-06-15T13:19:39.521150",
+    "created": "2026-06-15T13:19:39.521150"
+  }
+}

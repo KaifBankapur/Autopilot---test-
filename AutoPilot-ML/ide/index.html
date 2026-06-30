@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoPilot-ML IDE</title>
+    <meta name="description" content="AutoPilot-ML — AI-powered offline IDE for ML engineering.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=8">
+    
+    <!-- GSAP for Butter-Smooth Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    
+    <!-- Monaco Editor Loader -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+</head>
+<body>
+    <!-- Top Application Menu Bar -->
+    <div class="top-menu-bar" id="topMenuBar">
+        <div class="menu-item brand">AutoPilot-ML</div>
+        
+        <div class="menu-item-wrapper" data-menu="file">
+            <div class="menu-item">File</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="newFile">New File <span class="shortcut">Ctrl+N</span></div>
+                <div class="menu-dropdown-item" data-action="newWindow">New Window <span class="shortcut">Ctrl+Shift+N</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="openFile">Open File... <span class="shortcut">Ctrl+O</span></div>
+                <div class="menu-dropdown-item" data-action="openFolder">Open Folder...</div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="save">Save <span class="shortcut">Ctrl+S</span></div>
+                <div class="menu-dropdown-item" data-action="saveAs">Save As... <span class="shortcut">Ctrl+Shift+S</span></div>
+                <div class="menu-dropdown-item" data-action="saveAll">Save All <span class="shortcut">Ctrl+K S</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="closeEditor">Close Editor <span class="shortcut">Ctrl+W</span></div>
+                <div class="menu-dropdown-item" data-action="closeAll">Close All</div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="exit">Exit</div>
+            </div>
+        </div>
+
+        <div class="menu-item-wrapper" data-menu="edit">
+            <div class="menu-item">Edit</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="undo">Undo <span class="shortcut">Ctrl+Z</span></div>
+                <div class="menu-dropdown-item" data-action="redo">Redo <span class="shortcut">Ctrl+Y</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="cut">Cut <span class="shortcut">Ctrl+X</span></div>
+                <div class="menu-dropdown-item" data-action="copy">Copy <span class="shortcut">Ctrl+C</span></div>
+                <div class="menu-dropdown-item" data-action="paste">Paste <span class="shortcut">Ctrl+V</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="find">Find <span class="shortcut">Ctrl+F</span></div>
+                <div class="menu-dropdown-item" data-action="replace">Replace <span class="shortcut">Ctrl+H</span></div>
+                <div class="menu-dropdown-item" data-action="findInFiles">Find in Files <span class="shortcut">Ctrl+Shift+F</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="toggleComment">Toggle Comment <span class="shortcut">Ctrl+/</span></div>
+                <div class="menu-dropdown-item" data-action="formatDoc">Format Document <span class="shortcut">Shift+Alt+F</span></div>
+            </div>
+        </div>
+
+        <div class="menu-item-wrapper" data-menu="selection">
+            <div class="menu-item">Selection</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="selectAll">Select All <span class="shortcut">Ctrl+A</span></div>
+                <div class="menu-dropdown-item" data-action="expandSelection">Expand Selection <span class="shortcut">Shift+Alt+→</span></div>
+                <div class="menu-dropdown-item" data-action="shrinkSelection">Shrink Selection <span class="shortcut">Shift+Alt+←</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="copyLineUp">Copy Line Up <span class="shortcut">Shift+Alt+↑</span></div>
+                <div class="menu-dropdown-item" data-action="copyLineDown">Copy Line Down <span class="shortcut">Shift+Alt+↓</span></div>
+                <div class="menu-dropdown-item" data-action="moveLineUp">Move Line Up <span class="shortcut">Alt+↑</span></div>
+                <div class="menu-dropdown-item" data-action="moveLineDown">Move Line Down <span class="shortcut">Alt+↓</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="addCursorAbove">Add Cursor Above <span class="shortcut">Ctrl+Alt+↑</span></div>
+                <div class="menu-dropdown-item" data-action="addCursorBelow">Add Cursor Below <span class="shortcut">Ctrl+Alt+↓</span></div>
+            </div>
+        </div>
+
+        <div class="menu-item-wrapper" data-menu="view">
+            <div class="menu-item">View</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="commandPalette">Command Palette <span class="shortcut">Ctrl+Shift+P</span></div>
+                <div class="menu-dropdown-item" data-action="quickOpen">Open File... <span class="shortcut">Ctrl+P</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="toggleExplorer">Toggle Explorer <span class="shortcut">Ctrl+Shift+E</span></div>
+                <div class="menu-dropdown-item" data-action="toggleSearch">Toggle Search <span class="shortcut">Ctrl+Shift+F</span></div>
+                <div class="menu-dropdown-item" data-action="toggleSourceControl">Toggle Source Control <span class="shortcut">Ctrl+Shift+G</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="togglePanel">Toggle Panel <span class="shortcut">Ctrl+J</span></div>
+                <div class="menu-dropdown-item" data-action="toggleSidebar">Toggle Sidebar <span class="shortcut">Ctrl+B</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="toggleMinimap">Toggle Minimap</div>
+                <div class="menu-dropdown-item" data-action="toggleWordWrap">Toggle Word Wrap <span class="shortcut">Alt+Z</span></div>
+                <div class="menu-dropdown-item" data-action="zoomIn">Zoom In <span class="shortcut">Ctrl+=</span></div>
+                <div class="menu-dropdown-item" data-action="zoomOut">Zoom Out <span class="shortcut">Ctrl+-</span></div>
+            </div>
+        </div>
+
+        <div class="menu-item-wrapper" data-menu="go">
+            <div class="menu-item">Go</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="quickOpen">Go to File... <span class="shortcut">Ctrl+P</span></div>
+                <div class="menu-dropdown-item" data-action="goToLine">Go to Line... <span class="shortcut">Ctrl+G</span></div>
+                <div class="menu-dropdown-item" data-action="goToSymbol">Go to Symbol... <span class="shortcut">Ctrl+Shift+O</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="goToDefinition">Go to Definition <span class="shortcut">F12</span></div>
+                <div class="menu-dropdown-item" data-action="peekDefinition">Peek Definition <span class="shortcut">Alt+F12</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="goBack">Go Back <span class="shortcut">Alt+←</span></div>
+                <div class="menu-dropdown-item" data-action="goForward">Go Forward <span class="shortcut">Alt+→</span></div>
+            </div>
+        </div>
+
+        <div class="menu-item-wrapper" data-menu="run">
+            <div class="menu-item">Run</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="startDebugging">Start Debugging <span class="shortcut">F5</span></div>
+                <div class="menu-dropdown-item" data-action="runWithout">Run Without Debugging <span class="shortcut">Ctrl+F5</span></div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="toggleBreakpoint">Toggle Breakpoint <span class="shortcut">F9</span></div>
+            </div>
+        </div>
+
+        <div class="menu-item-wrapper" data-menu="terminal">
+            <div class="menu-item">Terminal</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="newTerminal">New Terminal <span class="shortcut">Ctrl+`</span></div>
+                <div class="menu-dropdown-item" data-action="splitTerminal">Split Terminal</div>
+            </div>
+        </div>
+
+        <div class="menu-item-wrapper" data-menu="help">
+            <div class="menu-item">Help</div>
+            <div class="menu-dropdown">
+                <div class="menu-dropdown-item" data-action="welcome">Welcome</div>
+                <div class="menu-dropdown-item" data-action="documentation">Documentation</div>
+                <div class="menu-dropdown-item" data-action="releaseNotes">Release Notes</div>
+                <div class="menu-separator"></div>
+                <div class="menu-dropdown-item" data-action="toggleDevTools">Developer Tools <span class="shortcut">Ctrl+Shift+I</span></div>
+                <div class="menu-dropdown-item" data-action="about">About AutoPilot-ML</div>
+            </div>
+        </div>
+
+        <div style="flex-grow: 1;"></div>
+        
+        <div class="menu-item-wrapper" id="topBtnToggleChat" style="margin-right: 4px;">
+            <div class="menu-item" style="display: flex; align-items: center; cursor: pointer;" title="Toggle AI Chat (Ctrl+L)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            </div>
+        </div>
+        
+        <div class="menu-item-wrapper" id="topBtnAgentManager" style="margin-right: 4px;">
+            <div class="menu-item" style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                Open Agent Manager
+            </div>
+        </div>
+        
+        <div class="menu-item-wrapper" id="topBtnSettings" style="margin-right: 8px;">
+            <div class="menu-item" style="display: flex; align-items: center; cursor: pointer;" title="Settings">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </div>
+        </div>
+    </div>
+
+    <div class="ide-container">
+        
+        <!-- Activity Bar (Far Left) -->
+        <div class="activity-bar">
+            <div class="activity-top">
+                <div class="icon active" id="act-explorer" title="Explorer (Ctrl+Shift+E)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                </div>
+                <div class="icon" id="act-search" title="Search (Ctrl+Shift+F)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                </div>
+                <div class="icon" id="act-sourcecontrol" title="Source Control (Ctrl+Shift+G)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M13 6h3a2 2 0 0 1 2 2v7"></path><line x1="6" y1="9" x2="6" y2="21"></line></svg>
+                </div>
+                <div class="icon" id="act-debug" title="Run & Debug (Ctrl+Shift+D)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                </div>
+                <div class="icon" id="act-extensions" title="Extensions (Ctrl+Shift+X)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="8" height="8" rx="1"></rect><rect x="13" y="3" width="8" height="8" rx="1"></rect><rect x="3" y="13" width="8" height="8" rx="1"></rect><rect x="13" y="13" width="8" height="8" rx="1"></rect></svg>
+                </div>
+            </div>
+            <div class="activity-bottom">
+                <div class="icon" id="act-account" title="Account">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                </div>
+                <div class="icon" id="act-settings" title="Settings">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- Primary Left Sidebar (Collapsible) -->
+        <div class="primary-sidebar" id="primarySidebar" style="display: none;">
+            <div class="sidebar-header" id="sidebarHeader">
+                <span id="primarySidebarTitle">EXPLORER</span>
+                <div class="sidebar-actions" id="explorerActions">
+                    <svg class="action-icon" id="btnNewFile" title="New File" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                    <svg class="action-icon" id="btnNewFolder" title="New Folder" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
+                    <svg class="action-icon" id="btnCollapseAll" title="Collapse All" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+                    <svg class="action-icon" id="btnRefresh" title="Refresh Explorer" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                </div>
+            </div>
+
+            <!-- Explorer View -->
+            <div id="sidebar-explorer" class="sidebar-content-view">
+                <!-- Open Editors Section -->
+                <div class="tree-section" id="openEditorsSection">
+                    <div class="tree-section-header" data-collapsed="false">
+                        <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        OPEN EDITORS
+                        <div style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
+                            <span class="tree-section-badge" id="openEditorCount" style="margin-left: 0;">1</span>
+                            <span id="btnCloseAllEditors" class="action-icon" style="font-size: 14px; line-height: 1;" title="Close All Editors">×</span>
+                        </div>
+                    </div>
+                    <div class="tree-section-content" id="openEditorsList">
+                        <!-- Dynamically populated -->
+                    </div>
+                </div>
+
+                <!-- File Tree Section -->
+                <div class="tree-section" id="fileTreeSection">
+                    <div class="tree-section-header" data-collapsed="false">
+                        <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        AUTOPILOT-ML
+                    </div>
+                    <div class="tree-section-content" id="fileTreeContent">
+                        <div class="tree-item indent" data-file="generated_app.py" data-type="file">
+                            <svg width="16" height="16" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15.89 2.1c-6.86 0-6.52 3-6.52 3l.02 3.1h6.63v.93H6.84s-3.2-.08-3.2 4.4c0 4.46 2.8 4.26 2.8 4.26h2.15v-3c0-3.37 3.4-3.5 3.4-3.5h5.36c1.6 0 2.86-1.3 2.86-2.92V4.9c.02-1.63-1.25-2.8-2.83-2.8zm-3.3 1.9c.56 0 1.02.46 1.02 1.03 0 .57-.46 1.03-1.02 1.03a1.03 1.03 0 110-2.06z" fill="#3776AB"/><path d="M16.1 29.9c6.88 0 6.53-3 6.53-3l-.02-3.1h-6.63v-.93h9.18s3.2.08 3.2-4.4c0-4.46-2.8-4.26-2.8-4.26H23.4v3c0 3.37-3.4 3.5-3.4 3.5h-5.36c-1.6 0-2.86 1.3-2.86 2.92V27.1c-.02 1.63 1.25 2.8 2.83 2.8zm3.3-1.9c-.56 0-1.02-.46-1.02-1.03 0-.57.46-1.03 1.02-1.03a1.03 1.03 0 110 2.06z" fill="#FFD43B"/></svg>
+                            <span class="tree-filename">generated_app.py</span>
+                        </div>
+                        <div class="tree-item indent" data-file="index.html" data-type="file">
+                            <svg width="16" height="16" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4.6 2.5L6.8 27.2l9.2 2.6 9.2-2.5L27.4 2.5H4.6zm19.9 6.2h-3.4l-.2-2.1H8.8l.2 2.1h11.9l-.3 3.1H9.1l.2 2.1h11l-.8 8.6-3.5 1-3.5-.9-.2-2.8h-2l.3 4.4 5.3 1.5 5.3-1.5 1.1-12.6H11.2l-.2-2.1h13.2l.3-3.1z" fill="#E34F26"/></svg>
+                            <span class="tree-filename">index.html</span>
+                        </div>
+                        <div class="tree-item indent" data-file="style.css" data-type="file">
+                            <svg width="16" height="16" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4.6 2.5L6.8 27.2l9.2 2.6 9.2-2.5L27.4 2.5H4.6zm15.9 19l-4.5 1.3-4.5-1.3-.3-3.8h2.3l.2 1.9 2.3.6 2.3-.6.3-2.8H8.5l-.7-7.5h16.4l-.2 2.1H10.7l.2 2.6h10.9l-.8 8.5z" fill="#1572B6"/></svg>
+                            <span class="tree-filename">style.css</span>
+                        </div>
+                        <div class="tree-item indent" data-file="assets" data-type="folder" style="padding-left: 6px;">
+                            <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; transition: transform 0.1s;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            <svg class="folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="#FFCA28" xmlns="http://www.w3.org/2000/svg"><path d="M10 4H4C2.9 4 2.01 4.9 2.01 6L2 18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V8C22 6.9 21.1 6 20 6H12L10 4Z" /></svg>
+                            <span class="tree-filename">assets</span>
+                        </div>
+                        <div class="tree-folder-content" style="display: none;">
+                            <div class="tree-item indent" data-file="assets/logo.png" data-type="file" style="padding-left: 28px;">
+                                <svg width="16" height="16" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="4" y="6" width="24" height="20" rx="2" stroke="#519aba" stroke-width="2"/><circle cx="10" cy="12" r="2" fill="#519aba"/><path d="M4 20l6-6 14 14" stroke="#519aba" stroke-width="2"/></svg>
+                                <span class="tree-filename">logo.png</span>
+                            </div>
+                        </div>
+                        <div class="tree-item indent" data-file="README.md" data-type="file">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#519aba" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M9 15l2 2 4-4"></path></svg>
+                            <span class="tree-filename">README.md</span>
+                        </div>
+                        <div class="tree-item indent" data-file=".gitignore" data-type="file">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1.41 16.09V16h2.67v2.09c-1.07.4-2 .4-2.67 0zM12 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm4.07-7.75l-.01.01C14.7 4.85 13.4 4 12 4S9.3 4.85 7.94 6.26l-.01-.01C6.56 7.81 5.88 9.83 6.17 12h2.03c-.21-1.64.24-3.13 1.24-4.34C10.34 6.55 11.1 6 12 6s1.66.55 2.56 1.66c1 1.21 1.45 2.7 1.24 4.34h2.03c.29-2.17-.39-4.19-1.76-5.75z" fill="#F05033"/></svg>
+                            <span class="tree-filename">.gitignore</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Outline Section -->
+                <div class="tree-section" id="outlineSection">
+                    <div class="tree-section-header" data-collapsed="true">
+                        <svg class="chevron rotated" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        OUTLINE
+                    </div>
+                    <div class="tree-section-content collapsed" id="outlineContent">
+                        <div class="tree-item indent" style="color: var(--text-secondary); font-style: italic;">No symbols found</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Search View -->
+            <div id="sidebar-search" class="sidebar-content-view" style="display: none;">
+                <div style="padding: 12px; display: flex; flex-direction: column; gap: 8px;">
+                    <input type="text" class="sidebar-input" id="globalSearchInput" placeholder="Search">
+                    <input type="text" class="sidebar-input" id="globalReplaceInput" placeholder="Replace" style="display: none;">
+                    <div class="search-options">
+                        <button class="search-option-btn" id="btnMatchCase" title="Match Case">Aa</button>
+                        <button class="search-option-btn" id="btnWholeWord" title="Match Whole Word">ab</button>
+                        <button class="search-option-btn" id="btnRegex" title="Use Regex">.*</button>
+                        <button class="search-option-btn" id="btnToggleReplace" title="Toggle Replace">⇄</button>
+                    </div>
+                </div>
+                <div id="searchResults" class="sidebar-content-view" style="padding: 0 12px; color: var(--text-secondary); font-size: 12px;">
+                    <i>Type to search across files</i>
+                </div>
+            </div>
+
+            <!-- Source Control View -->
+            <div id="sidebar-sourcecontrol" class="sidebar-content-view" style="display: none;">
+                <div style="padding: 12px;">
+                    <textarea class="sidebar-input" placeholder="Message (Ctrl+Enter to commit)" rows="3" style="resize: vertical;"></textarea>
+                    <button class="commit-btn" style="margin-top: 8px; width: 100%; padding: 6px; background: var(--accent); color: #fff; border: none; border-radius: var(--radius-sm); cursor: pointer; font-size: 12px;">✓ Commit</button>
+                </div>
+                <div class="tree-section-header" style="padding: 8px 16px;">
+                    <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    CHANGES
+                    <span class="tree-section-badge">0</span>
+                </div>
+                <div style="padding: 8px 16px; color: var(--text-secondary); font-size: 12px; font-style: italic;">No pending changes</div>
+            </div>
+
+            <!-- Extensions View -->
+            <div id="sidebar-extensions" class="sidebar-content-view" style="display: none;">
+                <div style="padding: 12px;">
+                    <input type="text" class="sidebar-input" id="extensionSearchInput" placeholder="Search Extensions in Marketplace">
+                </div>
+                <div class="tree-section-header" style="padding: 8px 16px;"><svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg> INSTALLED <span class="tree-section-badge">4</span></div>
+                <div class="ext-list" id="installedExtensions">
+                    <div class="ext-item"><div class="ext-icon" style="background:#007ACC;">Py</div><div class="ext-info"><div class="ext-name">Python</div><div class="ext-desc">IntelliSense, Linting, Debugging</div><div class="ext-meta">Microsoft · ★ 4.8 · 85M installs</div></div><button class="ext-btn installed">Installed</button></div>
+                    <div class="ext-item"><div class="ext-icon" style="background:#CB3837;">ES</div><div class="ext-info"><div class="ext-name">ESLint</div><div class="ext-desc">Integrates ESLint into VS Code</div><div class="ext-meta">Microsoft · ★ 4.7 · 30M installs</div></div><button class="ext-btn installed">Installed</button></div>
+                    <div class="ext-item"><div class="ext-icon" style="background:#1A1A2E;">Pr</div><div class="ext-info"><div class="ext-name">Prettier</div><div class="ext-desc">Code formatter using prettier</div><div class="ext-meta">Prettier · ★ 4.6 · 40M installs</div></div><button class="ext-btn installed">Installed</button></div>
+                    <div class="ext-item"><div class="ext-icon" style="background:#FF6B35;">GI</div><div class="ext-info"><div class="ext-name">GitLens</div><div class="ext-desc">Git supercharged</div><div class="ext-meta">GitKraken · ★ 4.5 · 25M installs</div></div><button class="ext-btn installed">Installed</button></div>
+                </div>
+                <div class="tree-section-header" style="padding: 8px 16px;"><svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg> RECOMMENDED</div>
+                <div class="ext-list">
+                    <div class="ext-item"><div class="ext-icon" style="background:#0DB7ED;">Do</div><div class="ext-info"><div class="ext-name">Docker</div><div class="ext-desc">Develop with Docker containers</div><div class="ext-meta">Microsoft · ★ 4.4 · 20M installs</div></div><button class="ext-btn install">Install</button></div>
+                    <div class="ext-item"><div class="ext-icon" style="background:#61DAFB;">RC</div><div class="ext-info"><div class="ext-name">React Snippets</div><div class="ext-desc">ES7+ React/Redux/React-Native snippets</div><div class="ext-meta">dsznajder · ★ 4.6 · 12M installs</div></div><button class="ext-btn install">Install</button></div>
+                </div>
+            </div>
+
+            <!-- Debug View -->
+            <div id="sidebar-debug" class="sidebar-content-view" style="display: none;">
+                <div style="padding: 12px;">
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                        <select class="sidebar-input" style="flex:1;"><option>Python: Current File</option><option>Node.js: Launch</option></select>
+                        <button class="debug-play-btn" id="btnDebugPlay" title="Start Debugging (F5)">▶</button>
+                    </div>
+                </div>
+                <div class="tree-section">
+                    <div class="tree-section-header" data-collapsed="false"><svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg> VARIABLES</div>
+                    <div class="tree-section-content" id="debugVariables"><div class="tree-item indent" style="color: var(--text-secondary); font-style: italic;">Not paused</div></div>
+                </div>
+                <div class="tree-section">
+                    <div class="tree-section-header" data-collapsed="false"><svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg> WATCH</div>
+                    <div class="tree-section-content" id="debugWatch"><div class="tree-item indent" style="color: var(--text-secondary); font-style: italic;">Add expression...</div></div>
+                </div>
+                <div class="tree-section">
+                    <div class="tree-section-header" data-collapsed="false"><svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg> CALL STACK</div>
+                    <div class="tree-section-content" id="debugCallStack"><div class="tree-item indent" style="color: var(--text-secondary); font-style: italic;">Not paused</div></div>
+                </div>
+                <div class="tree-section">
+                    <div class="tree-section-header" data-collapsed="false"><svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg> BREAKPOINTS <span class="tree-section-badge" id="breakpointCount">0</span></div>
+                    <div class="tree-section-content" id="debugBreakpoints"><div class="tree-item indent" style="color: var(--text-secondary); font-style: italic;">No breakpoints set</div></div>
+                </div>
+            </div>
+
+            <!-- Resize Handle -->
+            <div class="resize-handle-v" id="sidebarResizeHandle"></div>
+        </div>
+
+        <!-- Main Content Area (Editor + Bottom Panel) -->
+        <div class="main-content" id="mainContent">
+            <!-- Editor Area -->
+            <div class="editor-area" id="editorArea">
+                <!-- Tab Bar -->
+                <div class="tabs" id="tabBar">
+                    <div class="tab active" id="tab-welcome" data-file="welcome">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px; flex-shrink:0;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                        <span class="tab-name">Welcome</span>
+                        <span class="tab-unsaved" style="display:none;">●</span>
+                        <span class="tab-close" title="Close (Ctrl+W)">×</span>
+                    </div>
+                    <div class="tab" id="tab-preview">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px; flex-shrink:0;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line></svg>
+                        <span class="tab-name">Live Preview</span>
+                        <span class="tab-close" title="Close">×</span>
+                    </div>
+                </div>
+                
+                <!-- Breadcrumbs -->
+                <div class="breadcrumbs-bar" id="breadcrumbsBar">
+                    <span class="breadcrumb-item">AUTOPILOT-ML</span>
+                    <span class="breadcrumb-sep">›</span>
+                    <span class="breadcrumb-item active" id="breadcrumbFile">Welcome</span>
+                </div>
+
+                <!-- Editor Content -->
+                <div class="editor-content-wrapper" id="editorContentWrapper">
+                    <div id="monacoEditor" class="monaco-container"></div>
+                    <iframe id="appPreview" src="about:blank" style="display: none;" class="preview-iframe"></iframe>
+                </div>
+                
+                <!-- Cmd+K Floating Menu -->
+                <div class="cmd-k-overlay" id="cmdKMenu">
+                    <input type="text" class="cmd-k-input" id="cmdKInput" placeholder="Generate code... (Press Esc to close)">
+                    <div class="cmd-k-footer">
+                        <div><span>Enter</span> to Generate</div>
+                        <div><span>Esc</span> to Cancel</div>
+                    </div>
+                </div>
+
+                <!-- Go to Line Overlay -->
+                <div class="go-to-line-overlay" id="goToLineOverlay">
+                    <input type="text" class="go-to-line-input" id="goToLineInput" placeholder="Go to Line (type a line number)">
+                </div>
+
+                <!-- Quick Open / Command Palette Overlay -->
+                <div class="command-palette-overlay" id="commandPaletteOverlay">
+                    <input type="text" class="command-palette-input" id="commandPaletteInput" placeholder="">
+                    <div class="command-palette-list" id="commandPaletteList"></div>
+                </div>
+
+                <!-- Settings Modal -->
+                <div class="settings-modal" id="settingsModal">
+                    <div class="settings-header">
+                        <h2>Settings</h2>
+                        <div class="close-btn" id="closeSettings">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </div>
+                    </div>
+                    <div class="settings-content">
+                        <div class="setting-group">
+                            <label>AI Model</label>
+                            <select class="settings-input" id="aiModelSelect">
+                                <option>llama3.2:3b</option>
+                                <option>qwen2.5-coder:7b</option>
+                                <option>tinyllama:latest</option>
+                            </select>
+                        </div>
+                        <div class="setting-group">
+                            <label>Ollama API Host</label>
+                            <input type="text" class="settings-input" value="http://localhost:11434">
+                        </div>
+                        <div class="setting-group">
+                            <label>Theme</label>
+                            <select class="settings-input" id="themeSelect">
+                                <option value="dark">Dark</option>
+                                <option value="light">Light</option>
+                                <option value="modern">Modern</option>
+                            </select>
+                        </div>
+                        <div class="setting-group">
+                            <label>Font Size</label>
+                            <input type="number" class="settings-input" id="fontSizeInput" value="13" min="8" max="32">
+                        </div>
+                        <div class="setting-group">
+                            <label>Tab Size</label>
+                            <select class="settings-input" id="tabSizeSelect">
+                                <option value="2">2 Spaces</option>
+                                <option value="4" selected>4 Spaces</option>
+                                <option value="tab">Tabs</option>
+                            </select>
+                        </div>
+                        <div class="setting-group">
+                            <label>Word Wrap</label>
+                            <select class="settings-input" id="wordWrapSelect">
+                                <option value="off">Off</option>
+                                <option value="on">On</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resize Handle (Horizontal — between editor and bottom panel) -->
+            <div class="resize-handle-h" id="panelResizeHandle" style="display: none;"></div>
+
+            <!-- Bottom Panel (Terminal / Problems / Output) -->
+            <div class="bottom-panel" id="bottomPanel" style="display: none;">
+                <div class="panel-header">
+                    <div class="panel-tabs">
+                        <div class="panel-tab active" data-panel="terminal">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                            TERMINAL
+                        </div>
+                        <div class="panel-tab" data-panel="problems">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                            PROBLEMS
+                            <span class="panel-tab-badge" id="problemsBadge">0</span>
+                        </div>
+                        <div class="panel-tab" data-panel="output">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                            OUTPUT
+                        </div>
+                    </div>
+                    <div class="panel-actions">
+                        <svg class="action-icon" id="btnMaxPanel" title="Maximize Panel" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>
+                        <svg class="action-icon" id="btnClosePanel" title="Close Panel" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </div>
+                </div>
+                <div class="panel-content">
+                    <div class="panel-view active" id="panel-terminal">
+                        <div class="terminal-output" id="terminalOutput">
+                            <div class="terminal-line"><span style="color: #4ec9b0;">autopilot@ml</span>:<span style="color: #569cd6;">~/project</span>$ <span class="terminal-cursor">█</span></div>
+                        </div>
+                        <div class="terminal-input-row">
+                            <span style="color: var(--text-secondary); font-size: 12px;">$</span>
+                            <input type="text" class="terminal-input" id="terminalInput" placeholder="Type command...">
+                        </div>
+                    </div>
+                    <div class="panel-view" id="panel-problems">
+                        <div style="padding: 12px; color: var(--text-secondary); font-size: 12px;">No problems detected in workspace.</div>
+                    </div>
+                    <div class="panel-view" id="panel-output">
+                        <div style="padding: 12px; color: var(--text-secondary); font-size: 12px;">[AutoPilot-ML] IDE initialized successfully.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Resize Handle for AI Sidebar -->
+        <div class="resize-handle-v" id="aiSidebarResizeHandle"></div>
+
+        <!-- AI Sidebar (Cursor Style - Right) -->
+        <div class="ai-sidebar" id="aiSidebar">
+            <div class="sidebar-header ai-header">
+                <span>AI CHAT</span>
+                <div class="ai-header-actions">
+                    <svg class="action-icon" id="btnNewChat" title="New Chat" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    <svg class="action-icon" id="btnChatHistory" title="Chat History" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    <svg class="action-icon" id="btnCloseChat" title="Close Chat" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-left: 4px;"><polyline points="13 17 18 12 13 7"></polyline><polyline points="6 17 11 12 6 7"></polyline></svg>
+                </div>
+            </div>
+            
+            <div class="chat-container" id="chatContainer">
+                <!-- System Welcome Message -->
+                <div class="message system" style="opacity: 1; transform: translateY(0);">
+                    Welcome to <strong>AutoPilot-ML</strong>. I am your local AI assistant.
+                    <br><br>
+                    <span style="color: var(--text-secondary);">
+                        <b>Ctrl+K</b> — Inline code edit &nbsp;|&nbsp; 
+                        <b>Ctrl+L</b> — Focus chat &nbsp;|&nbsp; 
+                        <b>Ctrl+J</b> — Toggle terminal
+                    </span>
+                </div>
+            </div>
+            
+            <div class="input-area-wrapper">
+                <!-- @-Mentions Dropdown -->
+                <div class="mentions-dropdown" id="mentionsDropdown" style="display:none;">
+                    <div class="mentions-header">Files in workspace</div>
+                    <div class="mentions-list" id="mentionsList"></div>
+                </div>
+                <div class="input-area">
+                    <div class="mentioned-files" id="mentionedFiles" style="display:none;"></div>
+                    <textarea id="userInput" placeholder="Ask AutoPilot... (@ to mention files)" rows="1"></textarea>
+                    <div class="input-actions">
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <div class="context-chip" id="btnAddFile" style="padding: 2px 6px;" title="Attach Context or Image">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            </div>
+                            <div class="context-chip" id="contextChip">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                                Context
+                            </div>
+                            <select class="model-select" id="modelSelect">
+                                <option value="qwen2.5-coder:7b">Qwen2.5 Coder 7B</option>
+                                <option value="llama-3.2-3b">Llama 3.2 3B</option>
+                                <option value="mistral">Mistral 7B</option>
+                                <option value="phi3">Phi-3 Mini</option>
+                            </select>
+                        </div>
+                        <button id="sendBtn" class="btn-send">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                        </button>
+                    </div>
+                    <!-- Hidden file input for the + button -->
+                    <input type="file" id="fileUploader" style="display: none;" multiple>
+                </div>
+            </div>
+        </div>
+        </div>
+        
+        <!-- AI Sidebar Closed Handle (Sliding Pane) -->
+        <div class="ai-sidebar-sling" id="aiSidebarSling" style="display: none;" title="Open AI Chat (Ctrl+L)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            <div class="sling-text">AI CHAT</div>
+        </div>
+    </div>
+
+    <!-- Status Bar (Bottom Edge) -->
+    <div class="status-bar" id="statusBar">
+        <div class="status-left">
+            <div class="status-item" id="statusBranch" title="Switch Branch">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M13 6h3a2 2 0 0 1 2 2v7"></path><line x1="6" y1="9" x2="6" y2="21"></line></svg>
+                main
+            </div>
+            <div class="status-item" id="statusSync" title="Synchronize Changes">↑0 ↓0</div>
+            <div class="status-item" id="statusErrors" title="View Problems">
+                <span class="status-error-icon">✕</span> <span id="errorCount">0</span>
+                <span class="status-warn-icon">⚠</span> <span id="warnCount">0</span>
+            </div>
+        </div>
+        <div class="status-right">
+            <div class="status-item" id="statusCursor">Ln 1, Col 1</div>
+            <div class="status-item" id="statusSelection" style="display:none;"></div>
+            <div class="status-item" id="statusIndent" title="Select Indentation">Spaces: 4</div>
+            <div class="status-item" id="statusEncoding">UTF-8</div>
+            <div class="status-item" id="statusEOL">LF</div>
+            <div class="status-item clickable" id="statusLanguage" title="Select Language Mode">Python</div>
+            <div class="status-item" id="statusModel" title="AI Model">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1.27c.34-.6.99-1 1.73-1a2 2 0 0 1 0 4c-.74 0-1.39-.4-1.73-1H20v1a7 7 0 0 1-7 7v1.27c.6.34 1 .99 1 1.73a2 2 0 0 1-4 0c0-.74.4-1.39 1-1.73V20H10a7 7 0 0 1-7-7H1.73c-.34.6-.99 1-1.73 1a2 2 0 0 1 0-4c.74 0 1.39.4 1.73 1H4v-1a7 7 0 0 1 7-7V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/></svg>
+                llama3.2:3b
+            </div>
+        </div>
+    </div>
+
+    <!-- Right-Click Context Menu -->
+    <div class="context-menu" id="contextMenu" style="display: none;">
+        <div class="context-menu-item" data-action="ctxGoToDef">Go to Definition <span class="shortcut">F12</span></div>
+        <div class="context-menu-item" data-action="ctxPeekDef">Peek Definition <span class="shortcut">Alt+F12</span></div>
+        <div class="context-menu-item" data-action="ctxFindRefs">Find All References</div>
+        <div class="context-separator"></div>
+        <div class="context-menu-item" data-action="ctxRename">Rename Symbol <span class="shortcut">F2</span></div>
+        <div class="context-menu-item" data-action="ctxFormat">Format Document <span class="shortcut">Shift+Alt+F</span></div>
+        <div class="context-separator"></div>
+        <div class="context-menu-item" data-action="ctxCut">Cut <span class="shortcut">Ctrl+X</span></div>
+        <div class="context-menu-item" data-action="ctxCopy">Copy <span class="shortcut">Ctrl+C</span></div>
+        <div class="context-menu-item" data-action="ctxPaste">Paste <span class="shortcut">Ctrl+V</span></div>
+        <div class="context-separator"></div>
+        <div class="context-menu-item" data-action="ctxCommandPalette">Command Palette <span class="shortcut">Ctrl+Shift+P</span></div>
+    </div>
+
+    <!-- Explorer Right-Click Context Menu -->
+    <div class="context-menu" id="explorerContextMenu" style="display: none;">
+        <div class="context-menu-item" data-action="expNewFile">New File</div>
+        <div class="context-menu-item" data-action="expNewFolder">New Folder</div>
+        <div class="context-separator"></div>
+        <div class="context-menu-item" data-action="expRename">Rename <span class="shortcut">F2</span></div>
+        <div class="context-menu-item" data-action="expDelete">Delete <span class="shortcut">Del</span></div>
+        <div class="context-separator"></div>
+        <div class="context-menu-item" data-action="expCopyPath">Copy Path</div>
+        <div class="context-menu-item" data-action="expCopyRelPath">Copy Relative Path</div>
+        <div class="context-separator"></div>
+        <div class="context-menu-item" data-action="expOpenTerminal">Open in Terminal</div>
+    </div>
+
+    <!-- Diff Review Overlay -->
+    <div class="diff-overlay" id="diffOverlay" style="display:none;">
+        <div class="diff-header">
+            <span class="diff-title">Review Changes</span>
+            <div class="diff-actions">
+                <button class="diff-btn accept" id="diffAccept">✓ Accept</button>
+                <button class="diff-btn reject" id="diffReject">✕ Reject</button>
+            </div>
+        </div>
+        <div class="diff-content" id="diffContent"></div>
+    </div>
+
+    <!-- Notification Container -->
+    <div class="notification-container" id="notificationContainer"></div>
+
+    <script src="app.js?v=8"></script>
+</body>
+</html>

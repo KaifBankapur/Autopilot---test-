@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+      # Persist vector database and generated apps
+      - ./memory_data:/app/memory_data
+      - ./generated_apps:/app/generated_apps
+    env_file:
+      - .env
+    environment:
+      - DEBUG=True

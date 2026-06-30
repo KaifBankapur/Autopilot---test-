@@ -1,0 +1,22 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+venv/
+env/
+.env
+
+# ChromaDB Memory
+memory_data/
+
+# Logs
+logs/
+*.log
+
+# Generated Apps
+generated_apps/
+
+# IDE Build
+ide/app.js.map

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoPilot-ML | Your Local AI Software Builder</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <nav class="top-nav">
+        <div class="container" style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+            <div class="nav-brand">
+                <span class="spike-mark">❋</span> AutoPilot-ML
+            </div>
+            <div class="nav-links">
+                <a href="#product">Product</a>
+                <a href="#features">Features</a>
+                <a href="#docs">Documentation</a>
+                <a href="#agents">Agents</a>
+                <a href="https://github.com/aishunp2005-cell/AutoPilot-ML">GitHub</a>
+            </div>
+            <div style="display: flex; gap: var(--space-md); align-items: center;">
+                <a href="#download" class="button-primary">Download Offline Installer</a>
+            </div>
+        </div>
+    </nav>
+
+    <main>
+        <section class="hero-band container">
+            <div class="hero-content">
+                <h1 class="display-xl">Meet your offline AI software builder.</h1>
+                <p class="title-md" style="color: var(--body);">AutoPilot-ML is a fully autonomous, offline multi-agent
+                    system. Download it once, install the local models, and build machine learning pipelines without an
+                    internet connection.</p>
+                <div class="hero-buttons">
+                    <a href="#download" class="button-primary">Download for Windows</a>
+                    <a href="https://github.com/aishunp2005-cell/AutoPilot-ML" class="button-secondary">View Source</a>
+                </div>
+            </div>
+            <div class="code-window-card">
+                <div class="code-window-header">
+                    <div class="dot" style="background-color: #ff5f56;"></div>
+                    <div class="dot" style="background-color: #ffbd2e;"></div>
+                    <div class="dot" style="background-color: #27c93f;"></div>
+                </div>
+                <div class="code-content">
+                    <span class="keyword">from</span> autopilot_ml <span class="keyword">import</span> SharedState
+                    <span class="keyword">from</span> backend.workflow <span class="keyword">import</span>
+                    build_workflow
+
+                    <span class="comment"># 1. Provide a vague idea</span>
+                    state = SharedState(
+                    user_request=<span class="string">"Build me a house price predictor."</span>,
+                    dataset_path=<span class="string">"data.csv"</span>
+                    )
+
+                    <span class="comment"># 2. Watch the multi-agent system work</span>
+                    app = build_workflow()
+                    result = app.<span class="function">invoke</span>(state)
+
+                    <span class="comment"># 3. Deploy your FastAPIs + React UIs</span>
+                    <span class="keyword">print</span>(<span class="string">f"Pipeline completed:
+                        {result['status']}"</span>)
+                    <span class="keyword">print</span>(<span class="string">f"Your app is live at
+                        localhost:8000"</span>)
+                </div>
+            </div>
+        </section>
+
+        <section id="features" class="feature-section container">
+            <h2 class="display-lg" style="text-align: center; margin-bottom: var(--space-lg);">Designed for total
+                autonomy.</h2>
+
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <span class="badge-coral caption-uppercase">Local First</span>
+                    <h3 class="title-md">100% Offline Capable</h3>
+                    <p class="body-md" style="color: var(--body);">Powered by your local Ollama models. Whether you use
+                        TinyLlama or Qwen2.5-Coder, your data never leaves your GPU.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="badge-coral caption-uppercase">Self Healing</span>
+                    <h3 class="title-md">Resilient Code Execution</h3>
+                    <p class="body-md" style="color: var(--body);">When code crashes, the ML Engineer agent intercepts
+                        the traceback, analyzes the error, and automatically writes a patch. Up to 3 automatic retries.
+                    </p>
+                </div>
+                <div class="feature-card">
+                    <span class="badge-coral caption-uppercase">Multi Agent</span>
+                    <h3 class="title-md">Specialized Workforce</h3>
+                    <p class="body-md" style="color: var(--body);">Your Prompt Engineer expands ideas. Your Project
+                        Manager creates the spec. Your ML, Backend, and Frontend engineers build it in perfect sync.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="docs" class="feature-section container" style="margin-top: var(--space-section);">
+            <h2 class="display-lg" style="text-align: center; margin-bottom: var(--space-lg);">Quick Start Guide.</h2>
+
+            <div class="code-window-card" style="margin: 0 auto; max-width: 800px;">
+                <div class="code-window-header">
+                    <div class="dot" style="background-color: #ff5f56;"></div>
+                    <div class="dot" style="background-color: #ffbd2e;"></div>
+                    <div class="dot" style="background-color: #27c93f;"></div>
+                </div>
+                <div class="code-content" style="font-size: 16px; line-height: 1.6;">
+                    <span class="comment">### Option 1: Automated Installer (Windows) ###</span><br>
+                    <span class="comment"># 1. Download & Install</span><br>
+                    Run the <strong>AutoPilot-ML-Setup.exe</strong> installer. It sets up the system locally without
+                    needing admin privileges.<br><br>
+
+                    <span class="comment"># 2. Initialization</span><br>
+                    Launch <strong>AutoPilot-ML</strong> from your desktop. The startup script will automatically verify
+                    Python, install dependencies, and pull the required <strong>Ollama models</strong>. It will then
+                    launch as a standalone desktop application.<br><br>
+
+                    <hr
+                        style="border-top: 1px dashed rgba(255,255,255,0.2); border-bottom: none; border-left: none; border-right: none; margin: var(--space-md) 0;">
+
+                    <span class="comment">### Option 2: Manual CLI Installation (Mac / Linux / Win) ###</span><br>
+                    <span class="comment"># 1. Clone the repository</span><br>
+                    <span class="keyword">git clone</span> https://github.com/aishunp2005-cell/AutoPilot-ML<br>
+                    <span class="keyword">cd</span> AutoPilot-ML<br><br>
+
+                    <span class="comment"># 2. Setup virtual environment & dependencies</span><br>
+                    <span class="keyword">python</span> -m venv venv<br>
+                    <span class="comment"># Windows:</span> venv\Scripts\activate<br>
+                    <span class="comment"># Mac/Linux:</span> source venv/bin/activate<br>
+                    <span class="keyword">pip install</span> -r requirements.txt<br><br>
+
+                    <span class="comment"># 3. Pull required local models</span><br>
+                    <span class="comment"># Make sure Ollama (ollama.com) is installed and running</span><br>
+                    <span class="keyword">ollama</span> pull llama3<br><br>
+
+                    <span class="comment"># 4. Boot the system</span><br>
+                    <span class="keyword">python</span> run.py<br>
+                    <span class="comment"># The AutoPilot-ML native desktop window will launch immediately!</span>
+                </div>
+            </div>
+        </section>
+
+        <section id="download" class="container" style="padding-top: var(--space-section);">
+            <div class="cta-band-coral">
+                <h2 class="display-sm">Ready to build your next AI app offline?</h2>
+                <div style="display: flex; gap: var(--space-md);">
+                    <a href="AutoPilot-ML-Setup.exe" download class="button-secondary-on-dark">Download for
+                        Windows (.exe)</a>
+                    <a href="AutoPilot-ML-Installer-MacLinux.zip" download class="button-secondary-on-dark"
+                        style="background-color: var(--surface-dark-soft);">Download for Mac/Linux (zip)</a>
+                </div>
+                <p class="body-sm" style="color: var(--on-primary); opacity: 0.8; margin-top: var(--space-sm);">*
+                    Automatically installs local models (TinyLlama/Qwen) based on your system RAM.</p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <div class="container footer-content">
+            <div>
+                <div class="footer-brand">
+                    <span class="spike-mark" style="font-family: sans-serif;">❋</span> AutoPilot-ML
+                </div>
+                <p class="body-sm" style="max-width: 250px;">
+                    The offline, multi-agent AI software builder for developers.
+                </p>
+            </div>
+            <div class="footer-links">
+                <h4>Product</h4>
+                <ul>
+                    <li><a href="/ide">Local IDE</a></li>
+                    <li><a href="#features">Features</a></li>
+                    <li><a href="#agents">Agent Architecture</a></li>
+                </ul>
+            </div>
+            <div class="footer-links">
+                <h4>Resources</h4>
+                <ul>
+                    <li><a href="https://github.com/aishunp2005-cell/AutoPilot-ML">GitHub Repository</a></li>
+                    <li><a href="#docs">Documentation</a></li>
+                </ul>
+            </div>
+            <div class="footer-links">
+                <h4>Community</h4>
+                <ul>
+                    <li><a href="#">Discord</a></li>
+                    <li><a href="#">Twitter</a></li>
+                </ul>
+            </div>
+        </div>
+    </footer>
+
+    <!-- GSAP for Smooth Scrolling -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollToPlugin.min.js"></script>
+    <script>
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                const targetId = this.getAttribute('href');
+                if (targetId === '#') return;
+
+                const targetElement = document.querySelector(targetId);
+                if (targetElement) {
+                    gsap.to(window, {
+                        duration: 1,
+                        scrollTo: { y: targetElement, offsetY: 80 },
+                        ease: "power3.inOut"
+                    });
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>

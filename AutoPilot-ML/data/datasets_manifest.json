@@ -1,0 +1,71 @@
+{
+  "datasets": {
+    "iris": {
+      "path": "data/iris.csv",
+      "type": "classification",
+      "rows": 150,
+      "features": 4,
+      "target": "target"
+    },
+    "boston_housing": {
+      "path": "data/boston_housing.csv",
+      "type": "regression",
+      "rows": 500,
+      "features": 13,
+      "target": "MEDV"
+    },
+    "telco_churn": {
+      "path": "data/telco_churn.csv",
+      "type": "classification",
+      "rows": 7000,
+      "features": 20,
+      "target": "churn"
+    },
+    "sales_forecast": {
+      "path": "data/sales_forecast.csv",
+      "type": "regression",
+      "rows": 10000,
+      "features": 12,
+      "target": "sales"
+    },
+    "credit_card_fraud": {
+      "path": "data/credit_card_fraud.csv",
+      "type": "classification",
+      "rows": 50000,
+      "features": 29,
+      "target": "class"
+    }
+  },
+  "test_requests": [
+    {
+      "id": 1,
+      "request": "Build an Iris flower classifier",
+      "dataset": "iris",
+      "expected_outcome": "Classification model with >90% accuracy"
+    },
+    {
+      "id": 2,
+      "request": "Build a house price predictor",
+      "dataset": "boston_housing",
+      "expected_outcome": "Regression model with R\u00b2 > 0.7"
+    },
+    {
+      "id": 3,
+      "request": "Build a customer churn predictor",
+      "dataset": "telco_churn",
+      "expected_outcome": "ROC\u2011AUC > 0.8"
+    },
+    {
+      "id": 4,
+      "request": "Build a sales forecaster with a database to store predictions",
+      "dataset": "sales_forecast",
+      "expected_outcome": "Working FastAPI + SQLite + Gradio"
+    },
+    {
+      "id": 5,
+      "request": "Build a fraud detection app",
+      "dataset": "credit_card_fraud",
+      "expected_outcome": "Model with precision/recall > 0.8"
+    }
+  ]
+}
