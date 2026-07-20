@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     // ===== UI ELEMENT REFERENCES =====
     const chatContainer = document.getElementById('chatContainer');
+    const chatContent = document.getElementById('chatContent');
     const userInput = document.getElementById('userInput');
     const sendBtn = document.getElementById('sendBtn');
     const appPreview = document.getElementById('appPreview');
@@ -50,8 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const bottomPanel = document.getElementById('bottomPanel');
     const panelResizeHandle = document.getElementById('panelResizeHandle');
     const btnClosePanel = document.getElementById('btnClosePanel');
-    const terminalInput = document.getElementById('terminalInput');
-    const terminalOutput = document.getElementById('terminalOutput');
+    const terminalContainer = document.getElementById('terminal-container');
     
     // AI Sidebar elements
     const aiSidebar = document.getElementById('aiSidebar');
@@ -507,21 +507,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ===== NEW FILE / FOLDER / REFRESH =====
     btnNewFile.addEventListener('click', () => {
-        const name = prompt('Enter file name:');
+        const name = prompt('Enter file name (e.g. folder/file.py):');
         if (!name) return;
-        fileStore.set(name, { content: '', language: getLangFromFilename(name), unsaved: true });
-        addFileToTree(name, 'file');
-        createTab(name);
-        showNotification(`Created ${name}`, 'success');
+        
+        fetch('/api/workspace/file', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: name, content: '' })
+        }).then(() => {
+            fileStore.set(name, { content: '', language: getLangFromFilename(name), unsaved: false });
+            if (typeof loadWorkspaceFiles === 'function') loadWorkspaceFiles();
+            createTab(name);
+            showNotification(`Created ${name}`, 'success');
+        });
     });
     btnNewFolder.addEventListener('click', () => {
         const name = prompt('Enter folder name:');
         if (!name) return;
-        addFileToTree(name, 'folder');
-        showNotification(`Created folder ${name}`, 'success');
+        
+        fetch('/api/workspace/folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: name })
+        }).then(() => {
+            if (typeof loadWorkspaceFiles === 'function') loadWorkspaceFiles();
+            showNotification(`Created folder ${name}`, 'success');
+        });
     });
     btnRefresh.addEventListener('click', () => {
         gsap.to(btnRefresh, { rotation: '+=360', duration: 0.5, ease: 'power2.out' });
+        if (typeof loadWorkspaceFiles === 'function') loadWorkspaceFiles();
         showNotification('Explorer refreshed', 'info');
     });
     if (btnCollapseAll) {
@@ -713,13 +728,18 @@ document.addEventListener('DOMContentLoaded', () => {
         isSettingsOpen = show;
         if (show) {
             actSettings.classList.add('active');
-            gsap.to(settingsModal, { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: 'power2.out', pointerEvents: 'auto' });
+            settingsModal.showModal();
         } else {
             actSettings.classList.remove('active');
-            gsap.to(settingsModal, { opacity: 0, y: 20, scale: 0.95, duration: 0.15, ease: 'power2.in', pointerEvents: 'none' });
+            settingsModal.close();
         }
     }
     closeSettingsBtn.addEventListener('click', () => toggleSettings(false));
+    
+    const btnSaveSettings = document.getElementById('btnSaveSettings');
+    if (btnSaveSettings) {
+        btnSaveSettings.addEventListener('click', () => toggleSettings(false));
+    }
 
     // ===== THEME ENGINE =====
     themeSelect.addEventListener('change', (e) => {
@@ -799,9 +819,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (fileStore.has(activeFile)) {
                     const f = fileStore.get(activeFile);
                     f.content = editor ? editor.getValue() : f.content;
-                    f.unsaved = false;
-                    updateTabUnsaved(activeFile, false);
-                    showNotification(`${activeFile} saved`, 'success');
+                    
+                    fetch('/api/workspace/file', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ path: activeFile, content: f.content })
+                    }).then(res => res.json()).then(() => {
+                        f.unsaved = false;
+                        updateTabUnsaved(activeFile, false);
+                        showNotification(`${activeFile} saved successfully`, 'success');
+                    }).catch(err => {
+                        showNotification(`Failed to save ${activeFile}`, 'error');
+                        console.error(err);
+                    });
                 }
                 break;
             case 'saveAll':
@@ -880,6 +910,7 @@ document.addEventListener('DOMContentLoaded', () => {
             panelResizeHandle.style.display = 'block';
             isPanelOpen = true;
             if (editor) setTimeout(() => editor.layout(), 300);
+            if (typeof fitAddon !== 'undefined' && fitAddon) setTimeout(() => fitAddon.fit(), 310);
         } else {
             gsap.to(bottomPanel, { height: 0, opacity: 0, duration: 0.2, ease: 'power2.in', onComplete: () => {
                 bottomPanel.style.display = 'none';
@@ -899,6 +930,9 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('.panel-view').forEach(v => v.classList.remove('active'));
             tab.classList.add('active');
             document.getElementById('panel-' + tab.getAttribute('data-panel')).classList.add('active');
+            if (tab.getAttribute('data-panel') === 'terminal' && typeof fitAddon !== 'undefined' && fitAddon) {
+                setTimeout(() => fitAddon.fit(), 10);
+            }
         });
     });
     
@@ -961,47 +995,37 @@ document.addEventListener('DOMContentLoaded', () => {
         isResizingAiSidebar = false; 
     });
     
-    // Terminal input
-    terminalInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-            const cmd = terminalInput.value.trim();
-            if (!cmd) return;
-            const line = document.createElement('div');
-            line.className = 'terminal-line';
-            line.innerHTML = `<span style="color:#4ec9b0;">autopilot@ml</span>:<span style="color:#569cd6;">~/project</span>$ ${cmd}`;
-            // Remove cursor from last line
-            const cursor = terminalOutput.querySelector('.terminal-cursor');
-            if (cursor) cursor.remove();
-            terminalOutput.appendChild(line);
-            
-            // Fake response
-            const resp = document.createElement('div');
-            resp.className = 'terminal-line';
-            resp.textContent = `Command '${cmd}' executed.`;
-            terminalOutput.appendChild(resp);
-            
-            // New prompt
-            const prompt = document.createElement('div');
-            prompt.className = 'terminal-line';
-            prompt.innerHTML = `<span style="color:#4ec9b0;">autopilot@ml</span>:<span style="color:#569cd6;">~/project</span>$ <span class="terminal-cursor">█</span>`;
-            terminalOutput.appendChild(prompt);
-            
-            terminalOutput.scrollTop = terminalOutput.scrollHeight;
-            terminalInput.value = '';
-        }
-    });
-
     // ===== SIDEBAR RESIZE =====
     const sidebarResizeHandle = document.getElementById('sidebarResizeHandle');
     let isResizingSidebar = false;
-    sidebarResizeHandle.addEventListener('mousedown', (e) => { isResizingSidebar = true; e.preventDefault(); });
+    let isResizingAiSidebar = false;
+    
+    if (sidebarResizeHandle) {
+        sidebarResizeHandle.addEventListener('mousedown', (e) => { isResizingSidebar = true; e.preventDefault(); });
+    }
+    if (aiSidebarResizeHandle) {
+        aiSidebarResizeHandle.addEventListener('mousedown', (e) => { isResizingAiSidebar = true; e.preventDefault(); });
+    }
+    
     document.addEventListener('mousemove', (e) => {
-        if (!isResizingSidebar) return;
-        const newWidth = Math.max(170, Math.min(window.innerWidth * 0.4, e.clientX - 48));
-        primarySidebar.style.width = newWidth + 'px';
-        if (editor) editor.layout();
+        if (isResizingAiSidebar && aiSidebar) {
+            const newWidth = Math.max(250, Math.min(window.innerWidth * 0.6, window.innerWidth - e.clientX));
+            aiSidebar.style.width = newWidth + 'px';
+            aiSidebarWidth = newWidth;
+            if (editor) editor.layout();
+        }
+        
+        if (isResizingSidebar && primarySidebar) {
+            const newWidth = Math.max(170, Math.min(window.innerWidth * 0.4, e.clientX - 48));
+            primarySidebar.style.width = newWidth + 'px';
+            if (editor) editor.layout();
+        }
     });
-    document.addEventListener('mouseup', () => { isResizingSidebar = false; });
+    
+    document.addEventListener('mouseup', () => { 
+        isResizingSidebar = false; 
+        isResizingAiSidebar = false;
+    });
 
     // ===== GO TO LINE =====
     function toggleGoToLine(show) {
@@ -1290,14 +1314,26 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!mentionedContexts.has(filename)) {
             mentionedContexts.add(filename);
             const chip = document.createElement('div');
-            chip.className = 'mention-chip';
-            chip.innerHTML = `${getFileIcon(filename)} ${filename} <span class="chip-close">×</span>`;
+            chip.className = 'attachment';
+            chip.innerHTML = `
+                <div class="attachment-media">${getFileIcon(filename)}</div>
+                <div class="attachment-content">
+                    <div class="attachment-title">${filename}</div>
+                    <div class="attachment-description">Workspace File</div>
+                </div>
+                <div class="attachment-actions">
+                    <div class="attachment-action chip-close">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </div>
+                </div>
+            `;
             chip.querySelector('.chip-close').addEventListener('click', () => {
                 mentionedContexts.delete(filename);
                 chip.remove();
                 if (mentionedContexts.size === 0) mentionedFiles.style.display = 'none';
             });
             mentionedFiles.appendChild(chip);
+            mentionedFiles.className = 'attachment-group';
             mentionedFiles.style.display = 'flex';
         }
         
@@ -1309,29 +1345,80 @@ document.addEventListener('DOMContentLoaded', () => {
         userInput.focus();
     }
 
+    // ===== MESSAGE SCROLLER LOGIC =====
+    const btnScrollToBottom = document.getElementById('btnScrollToBottom');
+    
+    function isNearBottom() {
+        return chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 50;
+    }
+    
+    function scrollToBottomIfNeeded(force = false) {
+        if (force || isNearBottom()) {
+            gsap.to(chatContainer, { scrollTop: chatContainer.scrollHeight, duration: 0.3, ease: 'power2.out' });
+        }
+    }
+    
+    chatContainer.addEventListener('scroll', () => {
+        if (isNearBottom()) {
+            btnScrollToBottom.classList.remove('visible');
+        } else {
+            btnScrollToBottom.classList.add('visible');
+        }
+    });
+    
+    btnScrollToBottom.addEventListener('click', () => {
+        gsap.to(chatContainer, { scrollTop: chatContainer.scrollHeight, duration: 0.4, ease: 'power2.out' });
+    });
+
     function addMessage(text, sender, isCodeBlock = false) {
         const msgDiv = document.createElement('div');
-        msgDiv.className = `message ${sender}`;
+        msgDiv.className = 'message-root';
+        msgDiv.setAttribute('data-align', sender === 'user' ? 'end' : 'start');
         
+        const bubbleClass = sender === 'user' ? 'message-bubble user' : 'message-bubble assistant';
+        
+        let bubbleInner = '';
         if (isCodeBlock) {
-            msgDiv.innerHTML = `
-                <div class="code-block-wrapper">
+            bubbleInner = `
+                <div class="code-block-root">
                     <div class="code-block-header">
-                        <span>python</span>
-                        <button class="btn-apply" onclick="applyCode(this)">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                            Apply
-                        </button>
+                        <div class="code-block-title">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"></path><path d="m6 8-4 4 4 4"></path><path d="m14.5 4-5 16"></path></svg>
+                            <span class="code-block-filename">python</span>
+                        </div>
+                        <div class="code-block-actions">
+                            <button class="code-block-action-btn" title="Copy">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                            </button>
+                            <button class="code-block-action-btn" onclick="applyCode(this)" title="Apply to Editor">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                Apply
+                            </button>
+                        </div>
                     </div>
-                    <div class="code-block-content" style="white-space: pre-wrap;" data-raw="${encodeURIComponent(text)}">${text.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
+                    <div class="code-block-content" data-raw="${encodeURIComponent(text)}">
+                        <pre class="code-block-pre"><code class="code-block-code">${text.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</code></pre>
+                    </div>
                 </div>`;
         } else {
-            msgDiv.innerHTML = text;
+            bubbleInner = text;
         }
         
-        chatContainer.appendChild(msgDiv);
+        let avatarHtml = '';
+        if (sender !== 'user') {
+            avatarHtml = `<div class="message-avatar">AI</div>`;
+        }
+
+        msgDiv.innerHTML = `
+            ${avatarHtml}
+            <div class="${bubbleClass}">
+                <div class="message-parts">${bubbleInner}</div>
+            </div>
+        `;
+        
+        chatContent.appendChild(msgDiv);
         gsap.to(msgDiv, { opacity: 1, y: 0, duration: 0.4, ease: 'back.out(1.2)' });
-        gsap.to(chatContainer, { scrollTop: chatContainer.scrollHeight, duration: 0.3, ease: 'power2.out' });
+        scrollToBottomIfNeeded(sender === 'user');
     }
 
     // ===== DIFF REVIEW OVERLAY =====
@@ -1342,8 +1429,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let pendingApplyCode = null;
     
     window.applyCode = function(btn) {
-        const rawHtml = btn.parentElement.nextElementSibling.getAttribute('data-raw');
-        const content = rawHtml ? decodeURIComponent(rawHtml) : btn.parentElement.nextElementSibling.innerText;
+        const contentNode = btn.closest('.code-block-root').querySelector('.code-block-content');
+        const rawHtml = contentNode.getAttribute('data-raw');
+        const content = rawHtml ? decodeURIComponent(rawHtml) : contentNode.innerText;
         
         if (editor) {
             pendingApplyCode = content;
@@ -1386,29 +1474,62 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // ===== WEBSOCKET BUILD =====
-    function startBuild(request) {
+    function startBuild(request, mode) {
         userInput.value = '';
         userInput.style.height = '36px';
         sendBtn.disabled = true;
         
-        // Add skeleton message for processing state with status indicator
-        const msgDiv = document.createElement('div');
-        msgDiv.className = `message system`;
-        msgDiv.innerHTML = `
-            <div class="agent-status" style="display: none; font-size: 11px; color: var(--accent); margin-bottom: 8px; align-items: center; gap: 6px; font-weight: 500;">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin-anim" style="flex-shrink:0;"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>
-                <span class="status-text">Thinking...</span>
-            </div>
-            <div class="skeleton-loader"><div class="skeleton-line long"></div><div class="skeleton-line medium"></div><div class="skeleton-line short"></div></div>
-            <div class="content-body"></div>
-        `;
-        chatContainer.appendChild(msgDiv);
-        gsap.to(msgDiv, { opacity: 1, y: 0, duration: 0.4, ease: 'back.out(1.2)' });
-        gsap.to(chatContainer, { scrollTop: chatContainer.scrollHeight, duration: 0.3, ease: 'power2.out' });
+        // Add typing marker first
+        const markerWrapper = document.createElement('div');
+        markerWrapper.className = 'message-scroller-item';
+        markerWrapper.setAttribute('data-scroll-anchor', 'false');
         
-        const statusNode = msgDiv.querySelector('.agent-status');
-        const statusText = msgDiv.querySelector('.status-text');
-        const skeletonNode = msgDiv.querySelector('.skeleton-loader');
+        const typingMarker = document.createElement('div');
+        typingMarker.className = 'marker';
+        typingMarker.innerHTML = `<div class="marker-content shimmer"><span style="font-weight: 500;">AutoPilot</span> is thinking...</div>`;
+        
+        markerWrapper.appendChild(typingMarker);
+        chatContent.appendChild(markerWrapper);
+        scrollToBottomIfNeeded(true);
+        
+        // Add AI response message with avatar + bubble
+        const msgDiv = document.createElement('div');
+        msgDiv.className = 'message';
+        msgDiv.innerHTML = `
+            <div class="msg-avatar"><div class="avatar ai-av">AP</div></div>
+            <div class="msg-content" style="width: 100%;">
+                <details class="chain-of-thought" id="reasoning-block" open style="display:none;">
+                    <summary class="cot-header">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="cot-icon"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"></path><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"></path><path d="M6.002 6.5A3 3 0 0 1 5.603 5.125"></path><path d="M11.8 12a1 1 0 0 0-1.6 0"></path></svg>
+                        <span class="cot-title shimmer" id="reasoning-title">Thinking...</span>
+                        <svg class="cot-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </summary>
+                    <div class="cot-content" id="reasoning-content"></div>
+                </details>
+                <div class="loader">
+                    <div class="bar1"></div><div class="bar2"></div><div class="bar3"></div><div class="bar4"></div>
+                    <div class="bar5"></div><div class="bar6"></div><div class="bar7"></div><div class="bar8"></div>
+                    <div class="bar9"></div><div class="bar10"></div><div class="bar11"></div><div class="bar12"></div>
+                </div>
+                <div class="bubble muted full-width content-bubble" style="display: none;">
+                    <div class="bubble-content content-body"></div>
+                </div>
+            </div>
+        `;
+        const msgWrapper = document.createElement('div');
+        msgWrapper.className = 'message-scroller-item';
+        msgWrapper.setAttribute('data-scroll-anchor', 'false');
+        
+        msgWrapper.appendChild(msgDiv);
+        chatContent.appendChild(msgWrapper);
+        gsap.to(msgDiv, { opacity: 1, y: 0, duration: 0.4, ease: 'back.out(1.2)' });
+        scrollToBottomIfNeeded(true);
+        
+        const reasoningBlock = msgDiv.querySelector('#reasoning-block');
+        const reasoningTitle = msgDiv.querySelector('#reasoning-title');
+        const reasoningContent = msgDiv.querySelector('#reasoning-content');
+        const skeletonNode = msgDiv.querySelector('.loader');
+        const contentBubble = msgDiv.querySelector('.content-bubble');
         const contentBody = msgDiv.querySelector('.content-body');
         
         let isFirstChunk = true;
@@ -1417,27 +1538,45 @@ document.addEventListener('DOMContentLoaded', () => {
         const wsUrl = `${protocol}//${window.location.host}/ws/build/${clientId}`;
         const socket = new WebSocket(wsUrl);
         
-        socket.onopen = () => socket.send(request);
+        const payload = JSON.stringify({ user_request: request, mode: mode });
+        socket.onopen = () => socket.send(payload);
         
         socket.onmessage = (event) => {
             const data = event.data;
             
-            // Clear skeleton on first text-based message
-            if (isFirstChunk && !data.startsWith('FILE_')) {
+            // Clear loader and show content bubble on first text-based message
+            if (isFirstChunk && !data.startsWith('FILE_') && !data.startsWith('STATUS:')) {
                 if (skeletonNode) skeletonNode.style.display = 'none';
+                if (contentBubble) contentBubble.style.display = 'block';
+                // Find and remove the typing marker wrapper securely
+                const tMarker = document.querySelector('.marker-content.shimmer');
+                if (tMarker && tMarker.closest('.message-scroller-item')) {
+                    tMarker.closest('.message-scroller-item').remove();
+                }
                 isFirstChunk = false;
             }
             
             if (data.startsWith('ERROR:')) {
-                statusNode.style.display = 'none';
+                if (reasoningTitle) {
+                    reasoningTitle.innerHTML = 'Error occurred';
+                    reasoningTitle.classList.remove('shimmer');
+                }
                 contentBody.innerHTML += `<div style="color: var(--color-error); margin-top: 8px;">Error: ${data}</div>`;
                 sendBtn.disabled = false; socket.close();
             } else if (data.startsWith('PLAN_READY|')) {
-                statusNode.style.display = 'none';
+                if (reasoningTitle) {
+                    reasoningTitle.innerHTML = 'Thought process finished';
+                    reasoningTitle.classList.remove('shimmer');
+                    if (reasoningBlock) reasoningBlock.removeAttribute('open');
+                }
                 contentBody.innerHTML += '<div style="margin-top: 8px;">Plan Ready! (Auto-approving for preview demo)</div>';
                 socket.send('APPROVE');
             } else if (data.startsWith('SUCCESS|')) {
-                statusNode.style.display = 'none';
+                if (reasoningTitle) {
+                    reasoningTitle.innerHTML = 'Thought process finished';
+                    reasoningTitle.classList.remove('shimmer');
+                    if (reasoningBlock) reasoningBlock.removeAttribute('open');
+                }
                 const zipFile = data.split('|')[1];
                 let linkHtml = '<div style="margin-top: 8px;">Pipeline completed successfully.</div>';
                 if (zipFile) linkHtml += `<br><a href="/downloads/${zipFile}" download style="color: var(--accent); text-decoration: underline;">Download App Bundle</a>`;
@@ -1448,8 +1587,17 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if (data.startsWith('FILE_CREATE|')) {
                 const filename = data.split('|')[1];
                 
-                statusNode.style.display = 'flex';
-                statusText.innerHTML = `Creating <b>${filename}</b>...`;
+                if (reasoningBlock) reasoningBlock.style.display = 'block';
+                if (reasoningContent) {
+                    reasoningContent.innerHTML += `
+                        <div class="cot-step active">
+                            <div class="cot-step-icon-wrapper"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle></svg><div class="cot-step-line"></div></div>
+                            <div class="cot-step-content">
+                                <div class="cot-step-label">Creating <b>${filename}</b></div>
+                            </div>
+                        </div>
+                    `;
+                }
                 if (skeletonNode) skeletonNode.style.display = 'none';
                 
                 if (!fileStore.has(filename)) {
@@ -1458,14 +1606,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 createTab(filename);
                 if (editor) editor.setValue('');
-                gsap.to(chatContainer, { scrollTop: chatContainer.scrollHeight, duration: 0.3, ease: 'sine.out' });
+                scrollToBottomIfNeeded();
             } else if (data.startsWith('FILE_STREAM|')) {
                 const parts = data.split('|');
                 const filename = parts[1];
                 const chunk = parts.slice(2).join('|');
                 
-                statusNode.style.display = 'flex';
-                statusText.innerHTML = `Writing to <b>${filename}</b>...`;
                 if (skeletonNode) skeletonNode.style.display = 'none';
                 
                 if (editor) {
@@ -1473,9 +1619,29 @@ document.addEventListener('DOMContentLoaded', () => {
                     editor.setValue(val + chunk);
                     editor.revealLine(editor.getModel().getLineCount());
                 }
+            } else if (data.startsWith('STATUS:')) {
+                const statusMsg = data.substring(7).trim();
+                if (reasoningBlock) reasoningBlock.style.display = 'block';
+                
+                // Mark previous steps complete
+                if (reasoningContent) {
+                    const prevStep = reasoningContent.querySelector('.cot-step.active:last-child');
+                    if (prevStep) {
+                        prevStep.classList.remove('active');
+                        prevStep.classList.add('complete');
+                    }
+                    
+                    reasoningContent.innerHTML += `
+                        <div class="cot-step active">
+                            <div class="cot-step-icon-wrapper"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle></svg><div class="cot-step-line"></div></div>
+                            <div class="cot-step-content">
+                                <div class="cot-step-label">${statusMsg}</div>
+                            </div>
+                        </div>
+                    `;
+                }
             } else {
-                statusNode.style.display = 'flex';
-                statusText.innerHTML = `Analyzing context...`;
+                if (reasoningTitle) reasoningTitle.innerHTML = 'Thinking...';
                 
                 if (data.includes('def ') || data.includes('import ') || data.includes('class ')) {
                     contentBody.innerHTML += `
@@ -1493,8 +1659,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     // Replace newlines with <br> to format text correctly as it streams
                     contentBody.innerHTML += data.replace(/\n/g, '<br>') + ' ';
                 }
-                // Smooth scroll chat on stream
-                gsap.to(chatContainer, { scrollTop: chatContainer.scrollHeight, duration: 0.2, ease: 'sine.out' });
+                // Smooth scroll chat on stream only if near bottom
+                scrollToBottomIfNeeded();
             }
         };
         socket.onclose = () => { sendBtn.disabled = false; };
@@ -1502,7 +1668,9 @@ document.addEventListener('DOMContentLoaded', () => {
     
     sendBtn.addEventListener('click', () => {
         const text = userInput.value.trim();
-        if (text) { addMessage(text, 'user'); startBuild(text); }
+        const modeSelect = document.getElementById('chatModeSelector');
+        const mode = modeSelect ? modeSelect.value : 'agent';
+        if (text) { addMessage(text, 'user'); startBuild(text, mode); }
     });
     userInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendBtn.click(); }
@@ -1511,6 +1679,161 @@ document.addEventListener('DOMContentLoaded', () => {
     // ===== PREVIEW TAB =====
     document.getElementById('tab-preview').addEventListener('click', () => switchToFile('preview'));
 
+    // ===== WORKSPACE LOADING =====
+    window.loadWorkspaceFiles = async function() {
+        const container = document.getElementById('fileTreeContent');
+        if (!container) return;
+        
+        container.innerHTML = '<div style="padding: 12px; color: var(--text-secondary); font-size: 12px; font-style: italic;">Loading workspace...</div>';
+        
+        try {
+            const res = await fetch('/api/workspace/files');
+            if (!res.ok) throw new Error('Failed to fetch files');
+            const data = await res.json();
+            
+            container.innerHTML = '';
+            
+            function renderNode(node, parentEl, level) {
+                const item = document.createElement('div');
+                item.className = 'tree-item indent';
+                item.setAttribute('data-file', node.path);
+                item.setAttribute('data-type', node.type);
+                
+                const paddingLeft = 12 + (level * 16);
+                item.style.paddingLeft = paddingLeft + 'px';
+                
+                if (node.type === 'folder') {
+                    item.style.paddingLeft = (paddingLeft - 6) + 'px';
+                    item.innerHTML = `<svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; transition: transform 0.1s;"><polyline points="6 9 12 15 18 9"></polyline></svg><svg class="folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="#FFCA28"><path d="M10 4H4C2.9 4 2 4.9 2 6v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg> <span class="tree-filename">${node.name}</span>`;
+                    parentEl.appendChild(item);
+                    
+                    const folderContent = document.createElement('div');
+                    folderContent.className = 'tree-folder-content';
+                    folderContent.style.display = 'none'; // Collapsed by default
+                    parentEl.appendChild(folderContent);
+                    
+                    item.addEventListener('click', () => {
+                        const chev = item.querySelector('.chevron');
+                        if (folderContent.style.display === 'none') {
+                            folderContent.style.display = 'block';
+                            if (chev) chev.style.transform = 'rotate(90deg)';
+                        } else {
+                            folderContent.style.display = 'none';
+                            if (chev) chev.style.transform = 'rotate(0deg)';
+                        }
+                    });
+                    
+                    if (node.children) {
+                        node.children.forEach(child => renderNode(child, folderContent, level + 1));
+                    }
+                } else {
+                    item.innerHTML = `${getFileIcon(node.name)} <span class="tree-filename">${node.name}</span>`;
+                    item.addEventListener('click', async () => {
+                        if (!fileStore.has(node.path)) {
+                            try {
+                                const fRes = await fetch('/api/workspace/file?path=' + encodeURIComponent(node.path));
+                                if (fRes.ok) {
+                                    const fData = await fRes.json();
+                                    fileStore.set(node.path, { content: fData.content, language: getLangFromFilename(node.name), unsaved: false });
+                                } else {
+                                    showNotification('Failed to load file', 'error');
+                                    return;
+                                }
+                            } catch (e) {
+                                showNotification('Error loading file', 'error');
+                                return;
+                            }
+                        }
+                        createTab(node.path);
+                    });
+                    parentEl.appendChild(item);
+                }
+            }
+            
+            data.tree.forEach(node => renderNode(node, container, 0));
+            
+        } catch (err) {
+            container.innerHTML = '<div style="padding: 12px; color: var(--color-error); font-size: 12px;">Failed to load workspace.</div>';
+            console.error(err);
+        }
+    }
+
+    async function loadModels() {
+        const modelSelect = document.getElementById('modelSelect');
+        if (!modelSelect) return;
+        try {
+            const res = await fetch('/api/models');
+            if (res.ok) {
+                const data = await res.json();
+                if (data.models && data.models.length > 0) {
+                    modelSelect.innerHTML = '';
+                    data.models.forEach(m => {
+                        const opt = document.createElement('option');
+                        opt.value = m.id;
+                        opt.textContent = m.name;
+                        modelSelect.appendChild(opt);
+                    });
+                }
+            }
+        } catch (e) {
+            console.error('Failed to load models', e);
+        }
+    }
+
+    // ===== TERMINAL INTEGRATION (XTERM.JS) =====
+    let term = null;
+    let fitAddon = null;
+    let terminalSocket = null;
+
+    function initTerminal() {
+        if (term) return; // Already initialized
+
+        term = new Terminal({
+            theme: {
+                background: '#1e1e1e', // match editor/sidebar
+                foreground: '#cccccc',
+                cursor: '#ffffff'
+            },
+            fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+            fontSize: 13,
+            cursorBlink: true
+        });
+        
+        fitAddon = new FitAddon.FitAddon();
+        term.loadAddon(fitAddon);
+        
+        term.open(terminalContainer);
+        fitAddon.fit();
+        
+        // Connect to WebSocket
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        terminalSocket = new WebSocket(`${protocol}//${window.location.host}/ws/terminal`);
+        
+        terminalSocket.onopen = () => {
+            console.log('Terminal connected');
+        };
+        
+        terminalSocket.onmessage = (event) => {
+            term.write(event.data);
+        };
+        
+        term.onData((data) => {
+            if (terminalSocket.readyState === WebSocket.OPEN) {
+                terminalSocket.send(data);
+            }
+        });
+        
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (fitAddon) fitAddon.fit();
+        });
+    }
+
+    // Initialize when terminal panel is shown (or immediately if it's default)
+    initTerminal(); // Since terminal is default active panel
+
     // ===== INITIAL STATE =====
+    loadWorkspaceFiles();
     updateOpenEditors();
+    loadModels();
 });

@@ -26,6 +26,7 @@ class AgentName(str, Enum):
     BACKEND_ENGINEER = "backend_engineer"
     FRONTEND_ENGINEER = "frontend_engineer"
     INTEGRATION_AGENT = "integration_agent"
+    DATA_RESOLUTION = "data_resolution"
 
 
 class StepStatus(str, Enum):

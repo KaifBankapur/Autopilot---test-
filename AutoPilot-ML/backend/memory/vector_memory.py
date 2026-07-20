@@ -5,6 +5,7 @@ Stores and retrieves project embeddings using ChromaDB.
 """
 import os
 import json
+import time
 from typing import List, Dict, Any, Optional
 import chromadb
 from chromadb.config import Settings
@@ -29,9 +30,17 @@ class VectorMemory:
         self.client = None
         self._collections = {}
         
-        logger.info("Initializing Vector Memory model (this may take a moment)...")
-        self.model = SentenceTransformer('all-MiniLM-L6-v2')
+        logger.info("Vector Memory initialized. Model will load lazily on CPU to save VRAM.")
+        self._model = None
         self._reconnect()
+        
+    @property
+    def model(self):
+        """Lazy load the sentence transformer model on CPU to avoid VRAM OOM."""
+        if self._model is None:
+            logger.info("Loading embedding model on CPU (this may take a moment)...")
+            self._model = SentenceTransformer('all-MiniLM-L6-v2', device='cpu')
+        return self._model
         
     def _reconnect(self):
         """Attempt to connect or reconnect to ChromaDB."""
@@ -86,6 +95,7 @@ class VectorMemory:
     def store_project(self, user_request: str, plan: Dict[str, Any], 
                       generated_code: Optional[str] = None,
                       metadata: Optional[Dict[str, Any]] = None,
+                      success: bool = True,
                       namespace: str = "default") -> str:
         """Store a project in vector memory."""
         try:
@@ -96,7 +106,8 @@ class VectorMemory:
                 "user_request": user_request,
                 "plan": json.dumps(plan),
                 "generated_code": generated_code or "",
-                "metadata": json.dumps(metadata or {})
+                "metadata": json.dumps(metadata or {}),
+                "success": success
             }
             
             import hashlib
@@ -107,7 +118,7 @@ class VectorMemory:
             collection.add(
                 embeddings=[embedding],
                 documents=[json.dumps(document)],
-                metadatas=[{"user_request": user_request}],
+                metadatas=[{"user_request": user_request, "success": success}],
                 ids=[doc_id]
             )
             logger.info("Stored project in memory", doc_id=doc_id, namespace=namespace)
@@ -132,7 +143,8 @@ class VectorMemory:
             
             results = collection.query(
                 query_embeddings=[query_embedding],
-                n_results=actual_n
+                n_results=actual_n,
+                where={"success": True}
             )
             
             similar_projects = []

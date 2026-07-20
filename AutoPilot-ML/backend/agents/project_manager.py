@@ -13,7 +13,7 @@ from ..memory.vector_memory import vector_memory
 from ..services.llm_service import llm_service
 from ..logging_config import get_logger
 from ..schemas.agent_outputs import AnalysisResult, PlanStep, ProjectPlan
-from .categories import detect_category, get_template_plan
+from .categories import detect_category, get_template_plan, ensure_packaging_step
 from .prompts import (
     ANALYSIS_SYSTEM_PROMPT,
     ANALYSIS_USER_PROMPT_TEMPLATE,
@@ -31,7 +31,6 @@ def analyze_request(state: SharedState) -> SharedState:
     logger.info("Analyzing user request...")
     state.project_id = state.project_id or str(uuid.uuid4())
     state.created_at = state.created_at or datetime.utcnow().isoformat()
-    state.app_category = detect_category(state.user_request)
     
     state.add_message("supervisor", f"Starting analysis of request: {state.user_request}", "info")
     
@@ -49,6 +48,9 @@ def analyze_request(state: SharedState) -> SharedState:
         state.typed_analysis = typed_result
         state.analysis = typed_result.model_dump()
         state.analysis_source = "llm_structured"
+        
+        # Phase 6: Category Detection Priority
+        state.app_category = typed_result.problem_type
         
         state.add_message(
             "project_manager",
@@ -110,11 +112,24 @@ def create_plan(state: SharedState) -> SharedState:
             "plan": r["plan"]
         } for r in (state.memory_results or [])[:1]])
         
+        # Retrieve relevant codebase context for the planner
+        codebase_context = ""
+        try:
+            from ..core.codebase_indexer import codebase_indexer
+            codebase_context = codebase_indexer.get_context_for_task(
+                task_description=state.user_request,
+                max_chunks=5,
+                max_context_chars=4000,
+            )
+        except Exception as e:
+            logger.warning("Codebase context retrieval failed, proceeding without.", error=str(e))
+        
         prompt = PLAN_USER_PROMPT_TEMPLATE.format(
             user_request=state.user_request,
             category=state.app_category,
             analysis=json.dumps(state.analysis),
-            memory=mem_str
+            memory=mem_str,
+            codebase_context=codebase_context,
         )
         
         # Use structured output with validation
@@ -149,7 +164,20 @@ def create_plan(state: SharedState) -> SharedState:
             f"Plan fell back to template for category '{state.app_category}' due to: {str(e)[:100]}",
             "error"
         )
-        
+    
+    # Ensure data_resolution step exists before any ML step
+    has_ml = any(s.get("agent") in ("ml_engineer", "ml") for s in (state.plan or []))
+    has_data_res = any(s.get("agent") == "data_resolution" or s.get("name") == "data_resolution" for s in (state.plan or []))
+    if has_ml and not has_data_res:
+        state.plan.insert(0, {
+            "name": "data_resolution",
+            "agent": "data_resolution",
+            "description": "Validate the user-provided dataset or generate a semantic synthetic dataset for ML training.",
+        })
+    
+    # Ensure packaging step always exists
+    state.plan = ensure_packaging_step(state.plan or [])
+    
     state.status = "plan_created"
     
     # Store in memory safely

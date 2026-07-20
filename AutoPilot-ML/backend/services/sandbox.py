@@ -71,4 +71,53 @@ class Sandbox:
             logger.error(f"Process timeout exceeded ({timeout_seconds}s): {' '.join(command)}")
             raise SandboxSecurityError(f"Process timed out after {timeout_seconds} seconds.") from e
 
+class VenvSandbox(Sandbox):
+    """
+    Executes commands within an isolated Python virtual environment.
+    Provides a safe alternative to Docker for ML script execution.
+    """
+    
+    @staticmethod
+    def _ensure_venv(workspace_dir: str) -> str:
+        import venv
+        venv_path = os.path.join(workspace_dir, ".autopilot_venv")
+        if not os.path.exists(venv_path):
+            try:
+                venv.create(venv_path, with_pip=True)
+                # Install whitelisted ML packages
+                bin_dir = os.path.join(venv_path, "Scripts") if os.name == "nt" else os.path.join(venv_path, "bin")
+                pip_exe = os.path.join(bin_dir, "pip")
+                subprocess.run([pip_exe, "install", "-q", "scikit-learn", "pandas", "numpy", "xgboost", "joblib"])
+            except Exception as e:
+                logger.warning(f"Venv creation failed: {e}")
+        return venv_path
+
+    @staticmethod
+    def run_venv_command(command: list, workspace_dir: str, timeout_seconds: int = 300) -> subprocess.CompletedProcess:
+        """Runs a command inside the venv sandbox."""
+        safe_cwd = Sandbox.assert_safe_path(workspace_dir)
+        venv_path = VenvSandbox._ensure_venv(str(safe_cwd))
+        
+        env = os.environ.copy()
+        bin_dir = os.path.join(venv_path, "Scripts") if os.name == "nt" else os.path.join(venv_path, "bin")
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+        env["VIRTUAL_ENV"] = venv_path
+        
+        logger.info(f"Running VenvSandboxed command: {' '.join(command)} (Timeout: {timeout_seconds}s)")
+        
+        try:
+            result = subprocess.run(
+                command,
+                cwd=str(safe_cwd),
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+                env=env
+            )
+            return result
+        except subprocess.TimeoutExpired as e:
+            logger.error(f"Process timeout exceeded ({timeout_seconds}s): {' '.join(command)}")
+            raise SandboxSecurityError(f"Process timed out after {timeout_seconds} seconds.") from e
+
 sandbox = Sandbox()

@@ -1,3 +1,4 @@
+import os
 import psutil
 import httpx
 from ..config import settings
@@ -25,7 +26,27 @@ class DiagnosticsService:
             
         # 2. Check Ollama
         if not llm_service.is_available():
-            raise RuntimeError(f"Ollama is not running at {settings.OLLAMA_BASE_URL}. Please start Ollama before continuing.")
+            logger.warning(f"Ollama is not responding at {settings.OLLAMA_BASE_URL}. Attempting to start it automatically...")
+            import subprocess
+            try:
+                # Start Ollama in the background (Windows/Linux compatible depending on path, assumes it's in PATH)
+                if os.name == 'nt':
+                    subprocess.Popen(['ollama', 'serve'], creationflags=subprocess.CREATE_NO_WINDOW)
+                else:
+                    subprocess.Popen(['ollama', 'serve'], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                
+                # Wait up to 5 seconds for it to boot
+                import time
+                for _ in range(5):
+                    time.sleep(1)
+                    if llm_service.is_available():
+                        break
+                
+                if not llm_service.is_available():
+                    raise RuntimeError(f"Failed to auto-start Ollama. Please manually start `ollama serve` before continuing.")
+            except Exception as e:
+                raise RuntimeError(f"Ollama is not running and auto-start failed: {str(e)}. Please start Ollama before continuing.")
+        
         logger.info("Ollama service is reachable.")
         
         # 3. Check target models

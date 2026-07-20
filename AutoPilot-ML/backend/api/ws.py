@@ -6,8 +6,9 @@ from typing import Dict
 import asyncio
 import os
 from ..workflow_v2 import run_planning_workflow, create_autopilot_workflow
-from ..services.llm_service import set_stream_callback
+from ..services.llm_service import set_stream_callback, set_override_model
 from ..logging_config import get_logger
+import json
 
 logger = get_logger(__name__)
 ws_router = APIRouter(prefix="/ws")
@@ -61,8 +62,50 @@ async def websocket_build_endpoint(websocket: WebSocket, client_id: str):
         
         await manager.send_message("STATUS: Planning Phase Started...", client_id)
         
-        # 1. Run Phase 1 (Planning)
-        state = await run_planning_workflow(data, thread_id=client_id)
+        try:
+            payload = json.loads(data)
+            user_request = payload.get("user_request", data)
+            mode = payload.get("mode", "agent")
+            model = payload.get("model")
+            attachments = payload.get("attachments", [])
+            
+            if attachments:
+                user_request += "\n\n### Attached Files Context:\n"
+                for att in attachments:
+                    user_request += f"==== {att.get('filename', 'Attachment')} ====\n{att.get('content', '')}\n\n"
+                    
+            import re
+            import os
+            at_files = re.findall(r'@([\w\.\/\-\\]+)', user_request)
+            if at_files:
+                user_request += "\n\n### Referenced Files Context:\n"
+                for f in set(at_files): # Deduplicate
+                    if os.path.isfile(f):
+                        try:
+                            with open(f, 'r', encoding='utf-8') as file_obj:
+                                user_request += f"==== {f} ====\n{file_obj.read()}\n\n"
+                        except Exception as e:
+                            logger.error(f"Failed to read context file {f}: {e}")
+                            
+            if model:
+                set_override_model(model)
+        except (json.JSONDecodeError, TypeError):
+            user_request = data
+            mode = "agent"
+            
+        # 1. Run Phase 1 (Planning / Chat)
+        state = await run_planning_workflow(user_request, mode=mode, thread_id=client_id)
+        
+        if mode in ["chat", "edit", "debug"]:
+            # Just send the response and finish
+            key = f"{mode}_response"
+            chat_response = state.get_artifact(key, "No response generated.")
+            await manager.send_message(f"PLAN_READY|{chat_response}", client_id)
+            await manager.send_message("SUCCESS|", client_id)
+            await stream_queue.put(None)
+            await reader_task
+            return
+
         
         # Format the plan into markdown
         plan_md = f"# Implementation Plan\n\n**Enhanced Prompt:** {state.user_request}\n\n## Tasks:\n"
@@ -85,8 +128,33 @@ async def websocket_build_endpoint(websocket: WebSocket, client_id: str):
         await manager.send_message("STATUS: Execution Phase Started...", client_id)
         
         # 3. Resume Execution from the Checkpoint
+        # create_autopilot_workflow() returns the same singleton instance
+        # that run_planning_workflow() used, so the checkpoint is shared.
         workflow = create_autopilot_workflow()
-        final_state = await workflow.run_async(data, resume_from_plan=True, thread_id=client_id)
+        
+        # If architect mode, we don't resume execution. We just finish after the plan.
+        if mode == "architect":
+            await manager.send_message("SUCCESS|", client_id)
+            await stream_queue.put(None)
+            await reader_task
+            return
+            
+        # Phase 6: Live task streaming to IDE
+        async for node_name, state_update in workflow.run_async_stream(user_request, resume_from_plan=True, thread_id=client_id):
+            if node_name == "advance_step":
+                await manager.send_message("STEP_STATUS|completed", client_id)
+            else:
+                await manager.send_message(f"STEP_STATUS|{node_name}|running", client_id)
+                
+            if "messages" in state_update:
+                for msg in state_update["messages"]:
+                    role = getattr(msg, 'type', None) or (msg.get("role") if isinstance(msg, dict) else "system")
+                    content = getattr(msg, 'content', None) or (msg.get("content") if isinstance(msg, dict) else "")
+                    # Send a short preview of the message to the IDE
+                    await manager.send_message(f"AGENT_MSG|{role}|{str(content)[:150]}", client_id)
+
+        # Get final state after streaming completes
+        final_state = workflow.get_state(client_id)
         
         if final_state.error:
             await manager.send_message(f"ERROR: {final_state.error}", client_id)

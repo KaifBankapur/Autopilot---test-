@@ -101,9 +101,27 @@ def detect_category(user_request: str) -> str:
             
     return best_match
 
+def ensure_packaging_step(plan: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Ensure integration_agent step exists in any plan.
+    
+    Without this, fallback template plans silently skip packaging
+    and the generated app never gets Dockerized, zipped, or gets a README.
+    """
+    agents_used = {s.get("agent", "") for s in plan}
+    if "integration_agent" not in agents_used and "integration" not in agents_used:
+        plan.append({
+            "name": "package_app",
+            "agent": "integration_agent",
+            "description": "Package all generated artifacts (backend, frontend, models) into a Docker Compose setup with README and downloadable zip.",
+            "optional": True,  # Don't block the whole workflow if packaging fails
+        })
+    return plan
+
+
 def get_template_plan(category_id: str) -> List[Dict[str, Any]]:
     """Get the fallback plan template for a category."""
     cat = CATEGORIES.get(category_id)
     if not cat:
         cat = CATEGORIES["rest_api"]
-    return cat["plan"]
+    # Always include packaging step
+    return ensure_packaging_step(list(cat["plan"]))

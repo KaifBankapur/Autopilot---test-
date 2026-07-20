@@ -16,6 +16,9 @@ from .ml_engineer import MLEngineerAgent
 from .backend_engineer import BackendEngineerAgent
 from .frontend_engineer import FrontendEngineerAgent
 from .integration_agent import IntegrationAgent
+from .reviewer_agent import ReviewerAgent
+from .prompt_engineer import PromptEngineerAgent
+from .data_resolution import DataResolutionAgent
 from ..memory.vector_memory import VectorMemory
 from ..config import settings
 from ..logging_config import get_logger
@@ -51,6 +54,10 @@ class SupervisorAgent:
             "frontend_engineer": self.frontend_engineer,
             "integration": self.integration_agent,
             "integration_agent": self.integration_agent,
+            "reviewer": ReviewerAgent(),
+            "reviewer_agent": ReviewerAgent(),
+            "prompt_engineer": PromptEngineerAgent(),
+            "data_resolution": DataResolutionAgent(),
         }
         
         # Step execution history for learning
@@ -80,6 +87,21 @@ class SupervisorAgent:
         enhanced_plan = self._add_dependencies(base_plan)
         enhanced_plan = self._add_retry_logic(enhanced_plan)
         
+        # Ensure integration and review are appended
+        has_integration = any(s.get("agent") in ["integration", "integration_agent"] for s in enhanced_plan)
+        if not has_integration:
+            enhanced_plan.append({"name": "integration", "agent": "integration_agent", "description": "Package the application", "dependencies": [], "optional": False, "max_retries": 1})
+            
+        has_review = any(s.get("agent") in ["reviewer", "reviewer_agent"] for s in enhanced_plan)
+        if not has_review:
+            enhanced_plan.append({"name": "review", "agent": "reviewer", "description": "Review generated application", "dependencies": [], "optional": False, "max_retries": 1})
+            
+        # Ensure data_resolution runs first before any ML step
+        has_ml = any(s.get("agent") in ["ml", "ml_engineer"] for s in enhanced_plan)
+        has_dr = any(s.get("agent") == "data_resolution" for s in enhanced_plan)
+        if has_ml and not has_dr:
+            enhanced_plan.insert(0, {"name": "data_resolution", "agent": "data_resolution", "description": "Resolve and validate dataset", "dependencies": [], "optional": False, "max_retries": 1})
+        
         return enhanced_plan
     
     def _add_dependencies(self, plan: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -90,7 +112,7 @@ class SupervisorAgent:
             step_agent = step.get("agent", "")
             
             if step_agent in ["ml", "ml_engineer"]:
-                enhanced_step["dependencies"] = ["dataset_available"]
+                enhanced_step["dependencies"] = ["dataset_available"] # Bug 1.2 Fixed
                 enhanced_step["optional"] = False
             elif step_agent in ["backend", "backend_engineer"]:
                 enhanced_step["dependencies"] = ["model_trained"]

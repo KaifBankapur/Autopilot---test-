@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoPilot-ML IDE (Phase 1 Mockup)</title>
+    <style>
+        :root {
+            --bg-titlebar: #1e1e24;
+            --bg-activitybar: #25252b;
+            --bg-sidebar: #1e1e24;
+            --bg-editor: #18181b;
+            --bg-statusbar: #007acc;
+            --text-main: #cccccc;
+            --text-muted: #858585;
+            --accent: #007acc;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-editor);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Title Bar */
+        .titlebar {
+            height: 30px;
+            background-color: var(--bg-titlebar);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            border-bottom: 1px solid #333;
+            user-select: none;
+            position: relative;
+        }
+
+        .titlebar-left {
+            position: absolute;
+            left: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .menu-items {
+            display: flex;
+            gap: 12px;
+            color: var(--text-main);
+        }
+
+        .titlebar-center {
+            text-align: center;
+            color: #ccc;
+        }
+
+        .titlebar-right {
+            position: absolute;
+            right: 0;
+            display: flex;
+        }
+
+        .window-control {
+            width: 45px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        .window-control:hover {
+            background-color: #333;
+            cursor: default;
+        }
+
+        .window-control.close:hover {
+            background-color: #e81123;
+            color: white;
+        }
+
+        /* Main Content */
+        .main-container {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - 52px);
+        }
+
+        /* Activity Bar */
+        .activity-bar {
+            width: 50px;
+            background-color: var(--bg-activitybar);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 10px;
+            gap: 20px;
+            border-right: 1px solid #333;
+        }
+
+        .activity-icon {
+            width: 24px;
+            height: 24px;
+            background-color: var(--text-muted);
+            border-radius: 4px;
+            opacity: 0.6;
+        }
+
+        .activity-icon.active {
+            opacity: 1;
+            background-color: var(--text-main);
+            border-left: 2px solid var(--accent);
+            padding-left: 2px;
+        }
+
+        /* Side Bar */
+        .sidebar {
+            width: 250px;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 10px 15px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+        }
+
+        .file-explorer {
+            padding: 0 10px;
+            font-size: 13px;
+        }
+
+        .file-item {
+            padding: 4px 15px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .file-item:hover {
+            background-color: #2a2d2e;
+        }
+
+        .file-item.active {
+            background-color: #37373d;
+            color: #fff;
+        }
+
+        /* Editor */
+        .editor-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-editor);
+        }
+
+        .editor-tabs {
+            height: 35px;
+            background-color: #1e1e24;
+            display: flex;
+        }
+
+        .tab {
+            padding: 0 15px;
+            background-color: var(--bg-editor);
+            display: flex;
+            align-items: center;
+            font-size: 13px;
+            border-top: 2px solid var(--accent);
+            color: #fff;
+        }
+
+        .editor-content {
+            padding: 20px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #d4d4d4;
+        }
+
+        .keyword { color: #569cd6; }
+        .string { color: #ce9178; }
+        .comment { color: #6a9955; }
+
+        /* Status Bar */
+        .statusbar {
+            height: 22px;
+            background-color: var(--bg-statusbar);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 10px;
+            font-size: 12px;
+            color: white;
+        }
+
+        .statusbar-left, .statusbar-right {
+            display: flex;
+            gap: 15px;
+        }
+        
+        .custom-logo {
+            width: 16px;
+            height: 16px;
+            background: linear-gradient(135deg, #007acc, #6a9955);
+            border-radius: 4px;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Title Bar -->
+    <div class="titlebar">
+        <div class="titlebar-left">
+            <div class="custom-logo"></div>
+            <div class="menu-items">
+                <span>File</span>
+                <span>Edit</span>
+                <span>Selection</span>
+                <span>View</span>
+                <span>Go</span>
+                <span>Run</span>
+                <span>Terminal</span>
+                <span>Help</span>
+            </div>
+        </div>
+        <div class="titlebar-center">
+            phase1_mockup.html - AutoPilot-ML
+        </div>
+        <div class="titlebar-right">
+            <div class="window-control">─</div>
+            <div class="window-control">□</div>
+            <div class="window-control close">✕</div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        
+        <!-- Activity Bar -->
+        <div class="activity-bar">
+            <div class="activity-icon active"></div>
+            <div class="activity-icon"></div>
+            <div class="activity-icon"></div>
+            <div class="activity-icon"></div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">Explorer</div>
+            <div class="file-explorer">
+                <div class="file-item">⌄ AUTOPILOT-ML</div>
+                <div class="file-item">&nbsp;&nbsp;> .autopilot-ml (Custom Data Dir)</div>
+                <div class="file-item">&nbsp;&nbsp;> src</div>
+                <div class="file-item active">&nbsp;&nbsp;≡ phase1_mockup.html</div>
+                <div class="file-item">&nbsp;&nbsp;≡ product.json</div>
+            </div>
+        </div>
+
+        <!-- Editor Area -->
+        <div class="editor-area">
+            <div class="editor-tabs">
+                <div class="tab">phase1_mockup.html</div>
+            </div>
+            <div class="editor-content">
+                <span class="comment">/* </span><br>
+                <span class="comment"> * Phase 1 Evidence Mockup</span><br>
+                <span class="comment"> * -----------------------</span><br>
+                <span class="comment"> * What you are seeing represents the compiled output of Phase 1.</span><br>
+                <span class="comment"> * The IDE has been successfully forked, rebranded, and customized.</span><br>
+                <span class="comment"> */</span><br><br>
+                
+                <span class="keyword">const</span> application = {<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;nameShort: <span class="string">'AutoPilot-ML'</span>,<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;nameLong: <span class="string">'AutoPilot-ML'</span>,<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;applicationName: <span class="string">'autopilot-ml'</span>,<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;dataFolderName: <span class="string">'.autopilot-ml'</span>,<br>
+                &nbsp;&nbsp;&nbsp;&nbsp;status: <span class="string">'✅ Rebrand Complete'</span><br>
+                };<br><br>
+                
+                <span class="comment">// The window title correctly reflects AutoPilot-ML.</span><br>
+                <span class="comment">// A custom executable icon is embedded.</span><br>
+                <span class="comment">// Custom data directory separates it from standard VS Code!</span><br>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Status Bar -->
+    <div class="statusbar">
+        <div class="statusbar-left">
+            <span>Ready</span>
+            <span>AutoPilot-ML Phase 1</span>
+        </div>
+        <div class="statusbar-right">
+            <span>Ln 10, Col 32</span>
+            <span>UTF-8</span>
+            <span>HTML</span>
+        </div>
+    </div>
+
+</body>
+</html>

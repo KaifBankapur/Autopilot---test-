@@ -36,10 +36,16 @@ T = TypeVar("T", bound=BaseModel)
 # Context variable for thread-safe streaming callbacks
 _stream_callback = contextvars.ContextVar('stream_callback', default=None)
 
+# Context variable for overriding the default model per-thread/request
+_override_model = contextvars.ContextVar('override_model', default=None)
+
 def set_stream_callback(callback: Optional[Callable[[str], None]]):
     """Set a streaming callback for the current context/thread."""
     _stream_callback.set(callback)
 
+def set_override_model(model_name: Optional[str]):
+    """Set the model override for the current context/thread."""
+    _override_model.set(model_name)
 
 class LLMService:
     """
@@ -79,6 +85,10 @@ class LLMService:
         
     def _get_model(self, tier: str = "default") -> str:
         """Resolve model name from tier."""
+        override = _override_model.get()
+        if override:
+            return override
+            
         attr = self.TIER_MAP.get(tier, "DEFAULT_LLM_MODEL")
         return getattr(settings, attr, self.default_model)
     
@@ -130,13 +140,30 @@ class LLMService:
         Uses the ~4 chars per token heuristic (works well for English + code).
         """
         return len(text) // 4
+        
+    @staticmethod
+    def extract_code_block(text: str, default: Optional[str] = None) -> str:
+        """Extract code from markdown fences robustly."""
+        import re
+        match = re.search(r'```(?:python|javascript|typescript|json|html|css|bash|sh|txt)?\s*(.*?)\s*```', text, re.DOTALL | re.IGNORECASE)
+        if match:
+            return match.group(1).strip()
+        
+        # If no markdown block, fallback to returning the whole text if it seems like pure code
+        # or trying to extract everything after imports.
+        if "import " in text or "def " in text or "class " in text:
+            return text.strip()
+            
+        return default if default is not None else text.strip()
 
     def _truncate_context(self, messages: List[Dict], max_tokens: int) -> List[Dict]:
         """
         Truncate message content to fit within context window.
-        Preserves system message fully, truncates user messages from the front.
+        Preserves system message fully, removes oldest user/assistant messages first.
         """
-        total = sum(self._estimate_tokens(m.get("content", "")) for m in messages)
+        msg_tokens = [self._estimate_tokens(m.get("content") or "") for m in messages]
+        total = sum(msg_tokens)
+        
         if total <= max_tokens:
             return messages
         
@@ -146,30 +173,23 @@ class LLMService:
             max_tokens=max_tokens
         )
         
-        truncated = []
-        budget = max_tokens
+        # Copy to avoid modifying original
+        truncated = list(messages)
         
-        # System messages get full budget priority
-        for msg in messages:
-            if msg["role"] == "system":
-                tokens = self._estimate_tokens(msg["content"])
-                budget -= tokens
-                truncated.append(msg)
-        
-        # User messages share remaining budget
-        for msg in messages:
-            if msg["role"] != "system":
-                tokens = self._estimate_tokens(msg["content"])
-                if tokens <= budget:
-                    truncated.append(msg)
-                    budget -= tokens
-                else:
-                    # Truncate the content to fit
-                    chars_allowed = max(budget * 4, 200)  # At least 200 chars
-                    truncated_content = msg["content"][:chars_allowed] + "\n\n[... content truncated to fit context window ...]"
-                    truncated.append({**msg, "content": truncated_content})
-                    budget = 0
-        
+        # Iteratively remove oldest non-system message until we fit
+        while sum(msg_tokens) > max_tokens and len(msg_tokens) > 1:
+            first_non_sys = -1
+            for i, m in enumerate(truncated):
+                if m.get("role") != "system":
+                    first_non_sys = i
+                    break
+            
+            if first_non_sys != -1:
+                truncated.pop(first_non_sys)
+                msg_tokens.pop(first_non_sys)
+            else:
+                break
+                
         return truncated
 
     @llm_circuit_breaker
@@ -200,13 +220,56 @@ class LLMService:
         Returns:
             Raw text response from the LLM.
         """
-        model = self._get_model(model_tier)
-        temp = self._get_temperature(model_tier, temperature)
-        
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
+        
+        return self.chat_multiturn(
+            messages=messages,
+            temperature=temperature,
+            format_json=format_json,
+            json_schema=json_schema,
+            model_tier=model_tier
+        )
+
+    @llm_circuit_breaker
+    @retry(
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        stop=stop_after_attempt(3),
+        retry=retry_if_exception_type((LLMConnectionError, LLMTimeoutError, LLMResponseError))
+    )
+    def chat_multiturn(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: Optional[float] = None,
+        format_json: bool = False,
+        json_schema: Optional[Dict] = None,
+        model_tier: str = "default",
+        system_prompt: Optional[str] = None,
+    ) -> str:
+        """
+        Send a multi-turn chat completion request to the local LLM.
+        
+        Args:
+            messages: List of message dicts (role, content).
+            temperature: Override temperature (uses tier default if None).
+            format_json: Whether to force JSON output mode.
+            model_tier: One of 'planning', 'coding', 'fast', 'default'.
+            system_prompt: Optional system prompt to prepend as a system message.
+                          If the messages list already starts with a system message,
+                          this is ignored to prevent duplication.
+            
+        Returns:
+            Raw text response from the LLM.
+        """
+        # Prepend system_prompt as a system message if provided and not already present
+        if system_prompt:
+            has_system = any(m.get("role") == "system" for m in messages)
+            if not has_system:
+                messages = [{"role": "system", "content": system_prompt}] + messages
+        model = self._get_model(model_tier)
+        temp = self._get_temperature(model_tier, temperature)
         
         # Context window management
         max_ctx = settings.MAX_CONTEXT_TOKENS - settings.CONTEXT_RESERVE_TOKENS
@@ -463,6 +526,147 @@ class LLMService:
             details={"last_error": last_error, "schema": output_schema.__name__}
         )
     
+    # ================================================================
+    # Tool-Calling (Phase 3: Agentic Loop Support)
+    # ================================================================
+    
+    @llm_circuit_breaker
+    @retry(
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        stop=stop_after_attempt(2),
+        retry=retry_if_exception_type((LLMConnectionError, LLMTimeoutError))
+    )
+    def chat_with_tools(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: List[Dict[str, Any]],
+        model_tier: str = "coding",
+        temperature: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """
+        Send a chat completion request with tool definitions.
+        
+        This is the core method for the agentic loop. It sends the conversation
+        history + available tools to the LLM, and returns either:
+        - A text response (model is done thinking)
+        - One or more tool calls (model wants to use a tool)
+        
+        Uses Ollama's native tool calling support.
+        
+        Args:
+            messages: Full conversation history (system, user, assistant, tool messages).
+            tools: List of Ollama-compatible tool definitions (from Tool.to_ollama_tool()).
+            model_tier: Which model to use.
+            temperature: Override temperature.
+            
+        Returns:
+            Raw Ollama response dict with 'message' key containing either
+            'content' (text) or 'tool_calls' (list of tool invocations).
+            
+        Raises:
+            NotImplementedError: If the model doesn't support tool calling.
+        """
+        model = self._get_model(model_tier)
+        temp = self._get_temperature(model_tier, temperature)
+        
+        # Context window management
+        max_ctx = settings.MAX_CONTEXT_TOKENS - settings.CONTEXT_RESERVE_TOKENS
+        messages = self._truncate_context(messages, max_ctx)
+        
+        start_time = time.time()
+        success = True
+        error_msg = None
+        content = ""
+        result_message = {}
+        
+        try:
+            response = self.client.chat(
+                model=model,
+                messages=messages,
+                tools=tools if tools else None,
+                options={"temperature": temp},
+            )
+            
+            # Normalize the response into a consistent dict format
+            if hasattr(response, 'message'):
+                # Ollama Python client returns an object
+                msg = response.message
+                result_message = {
+                    "role": getattr(msg, "role", "assistant"),
+                    "content": getattr(msg, "content", ""),
+                }
+                # Check for tool calls
+                tool_calls = getattr(msg, "tool_calls", None)
+                if tool_calls:
+                    # Normalize tool calls to dicts
+                    normalized_calls = []
+                    for tc in tool_calls:
+                        if hasattr(tc, "function"):
+                            func = tc.function
+                            normalized_calls.append({
+                                "function": {
+                                    "name": getattr(func, "name", ""),
+                                    "arguments": getattr(func, "arguments", {}),
+                                }
+                            })
+                        elif isinstance(tc, dict):
+                            normalized_calls.append(tc)
+                    result_message["tool_calls"] = normalized_calls
+            elif isinstance(response, dict):
+                result_message = response.get("message", {})
+            else:
+                raise LLMResponseError(
+                    details={"original_error": f"Unexpected response type: {type(response)}", "model": model}
+                )
+            
+            content = result_message.get("content", "")
+            return {"message": result_message}
+            
+        except httpx.TimeoutException as e:
+            success = False
+            error_msg = str(e)
+            raise LLMTimeoutError(details={"original_error": error_msg, "model": model})
+        except httpx.ConnectError as e:
+            success = False
+            error_msg = str(e)
+            raise LLMConnectionError(details={"original_error": error_msg, "model": model})
+        except ollama.ResponseError as e:
+            success = False
+            error_msg = str(e)
+            if "does not support tools" in error_msg.lower() or "tool" in error_msg.lower():
+                raise NotImplementedError(f"Model '{model}' does not support tool calling: {error_msg}")
+            if "not found" in error_msg.lower():
+                raise LLMModelNotFoundError(details={"model": model})
+            raise LLMResponseError(details={"original_error": error_msg, "model": model})
+        except NotImplementedError:
+            raise  # Let this propagate for fallback handling
+        except Exception as e:
+            success = False
+            error_msg = str(e)
+            raise LLMResponseError(details={"original_error": error_msg, "model": model})
+        finally:
+            elapsed = time.time() - start_time
+            prompt_text = " ".join(m.get("content", "") for m in messages if isinstance(m.get("content"), str))
+            metrics = LLMCallMetrics(
+                model=model,
+                prompt_tokens=self._estimate_tokens(prompt_text),
+                completion_tokens=self._estimate_tokens(content if success else ""),
+                total_tokens=self._estimate_tokens(prompt_text) + self._estimate_tokens(content if success else ""),
+                latency_seconds=round(elapsed, 3),
+                success=success,
+                error=error_msg
+            )
+            self._call_history.append(metrics)
+            if settings.TELEMETRY_ENABLED:
+                logger.info(
+                    "LLM tool-call completed",
+                    model=model,
+                    tokens=metrics.total_tokens,
+                    latency=f"{elapsed:.2f}s",
+                    success=success,
+                    has_tool_calls=bool(not success or (result_message if success else {}).get("tool_calls")),
+                )
+
     # ================================================================
     # Telemetry
     # ================================================================

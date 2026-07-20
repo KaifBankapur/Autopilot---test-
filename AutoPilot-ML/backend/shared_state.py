@@ -7,9 +7,10 @@ Enhanced with:
 - Workflow metrics tracking
 - Checkpoint-friendly serialization
 """
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Annotated
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
+from operator import add
 
 from .schemas.agent_outputs import (
     AgentMessage,
@@ -26,6 +27,9 @@ class SharedState(BaseModel):
     
     # Original user request
     user_request: str = Field(..., description="Original user request in plain English")
+    
+    # Execution mode (chat | architect | agent)
+    mode: str = Field(default="agent", description="The execution mode for the workflow")
     
     # Metadata and tracking
     project_id: Optional[str] = Field(default=None, description="Unique ID for this project")
@@ -71,6 +75,18 @@ class SharedState(BaseModel):
         default=None,
         description="Path to dataset file (CSV/Excel) for ML training"
     )
+    dataset_source: Optional[str] = Field(
+        default=None,
+        description="Source of the dataset ('user_provided', 'user_provided_repaired', or 'synthetic')"
+    )
+    dataset_resolution_log: List[str] = Field(
+        default_factory=list,
+        description="Log of resolution steps taken by the DataResolutionAgent"
+    )
+    synthetic_spec: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Specification used to generate synthetic data if applicable"
+    )
     
     # Phase 2: Artifacts from specialized agents
     artifacts: Dict[str, Any] = Field(
@@ -99,10 +115,13 @@ class SharedState(BaseModel):
     # ================================================================
     
     # Conversation ledger — immutable log of all agent communications
-    messages: List[AgentMessage] = Field(
+    messages: Annotated[List[AgentMessage], add] = Field(
         default_factory=list,
         description="Ordered log of all agent messages and thoughts"
     )
+    
+    # Transient storage for new messages generated during a node execution
+    _pending_messages: List[AgentMessage] = PrivateAttr(default_factory=list)
     
     # Step-level execution results
     step_results: Dict[str, StepResult] = Field(
@@ -143,13 +162,20 @@ class SharedState(BaseModel):
         message_type: str = "info",
         **kwargs
     ) -> None:
-        """Add a message to the conversation ledger."""
-        self.messages.append(AgentMessage(
+        """Queue a message to be added to the conversation ledger."""
+        msg = AgentMessage(
             role=role,
             content=content,
             message_type=message_type,
             metadata=kwargs
-        ))
+        )
+        self._pending_messages.append(msg)
+        
+    def consume_pending_messages(self) -> List[AgentMessage]:
+        """Return and clear pending messages for LangGraph state updates."""
+        msgs = list(self._pending_messages)
+        self._pending_messages.clear()
+        return msgs
     
     def record_step_result(
         self,

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoPilot-ML Chat</title>
+    <link rel="stylesheet" href="<!-- CODICON_URI -->">
+    <link rel="stylesheet" href="<!-- STYLE_URI -->">
+</head>
+<body>
+    <!-- INITIAL_STATE -->
+    <div class="chat-container empty" id="chat-container">
+
+        <div class="chat-history" id="chat-history">
+            <!-- Messages go here -->
+        </div>
+
+        <div class="chat-input-container" id="chat-input-container">
+            <div id="attachments-container" class="attachments-container"></div>
+            <div class="input-wrapper">
+                <textarea id="chat-input" placeholder="Plan, Build, / for skills, @ for context"></textarea>
+                <div class="input-toolbar">
+                    <div class="toolbar-left" style="position: relative;">
+                        <div id="mode-selector" class="mode-selector-pill unifieddropdown">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; flex-shrink: 0;">
+                              <path d="M8 8C5.79 8 4 9.79 4 12s1.79 4 4 4c1.1 0 2.1-.45 2.83-1.17l6.34-6.66A3.99 3.99 0 0 1 20 12c0 2.21-1.79 4-4 4-1.1 0-2.1-.45-2.83-1.17l-6.34-6.66A3.99 3.99 0 0 1 8 8z"/>
+                            </svg>
+                            <span id="mode-selector-label" style="flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Agent</span>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink: 0;"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                        <div id="model-selector-pill" class="model-select-pill unifieddropdown">
+                            <span id="model-selector-label" class="model-select-label">Loading models...</span>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink: 0;"><path d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                        <div id="model-dropdown" class="custom-dropdown hidden"></div>
+                        <div id="custom-dropdown" class="custom-dropdown hidden">
+                            <div class="dropdown-item selected" data-value="agent">
+                                <div class="dropdown-item-left">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                      <path d="M8 8C5.79 8 4 9.79 4 12s1.79 4 4 4c1.1 0 2.1-.45 2.83-1.17l6.34-6.66A3.99 3.99 0 0 1 20 12c0 2.21-1.79 4-4 4-1.1 0-2.1-.45-2.83-1.17l-6.34-6.66A3.99 3.99 0 0 1 8 8z"/>
+                                    </svg>
+                                    <span class="dropdown-label">Agent</span>
+                                </div>
+                                <span class="codicon codicon-check dropdown-check"></span>
+                            </div>
+                            <div class="dropdown-item" data-value="plan">
+                                <div class="dropdown-item-left">
+                                    <span class="codicon codicon-checklist"></span>
+                                    <span class="dropdown-label">Plan</span>
+                                </div>
+                                <span class="codicon codicon-check dropdown-check hidden"></span>
+                            </div>
+                            <div class="dropdown-item" data-value="debug">
+                                <div class="dropdown-item-left">
+                                    <span class="codicon codicon-bug"></span>
+                                    <span class="dropdown-label">Debug</span>
+                                </div>
+                                <span class="codicon codicon-check dropdown-check hidden"></span>
+                            </div>
+                            <div class="dropdown-item" data-value="multitask">
+                                <div class="dropdown-item-left">
+                                    <span class="codicon codicon-sync"></span>
+                                    <span class="dropdown-label">Multitask</span>
+                                </div>
+                                <span class="codicon codicon-check dropdown-check hidden"></span>
+                            </div>
+                            <div class="dropdown-item" data-value="ask">
+                                <div class="dropdown-item-left">
+                                    <span class="codicon codicon-comment"></span>
+                                    <span class="dropdown-label">Ask</span>
+                                </div>
+                                <span class="codicon codicon-check dropdown-check hidden"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="toolbar-right button-container composer-button-area">
+                        <span class="icon-btn" id="attach-btn" title="Attach File">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                            </svg>
+                        </span>
+                        <span class="icon-btn" id="mic-btn" title="Dictate"><span class="codicon codicon-mic"></span></span>
+                        <span class="icon-btn send-btn" id="send-btn" title="Send (Enter)"><span class="codicon codicon-arrow-up"></span></span>
+                    </div>
+                </div>
+            </div>
+            <input type="file" id="file-input" style="display: none;" multiple>
+        </div>
+
+        <div class="empty-state-content" id="empty-state-content">
+            <div class="logo-container">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a10 10 0 1 0 10 10H12V2z"></path>
+                    <path d="M12 12 2.1 7.1"></path>
+                    <path d="m12 12 7.1 7.1"></path>
+                </svg>
+                <div class="keybindings-list">
+                    <div class="keybinding-item"><span>New Chat</span><kbd>Ctrl+L</kbd></div>
+                    <div class="keybinding-item"><span>Inline Edit</span><kbd>Ctrl+K</kbd></div>
+                    <div class="keybinding-item"><span>Skills</span><kbd>/</kbd></div>
+                    <div class="keybinding-item"><span>Context</span><kbd>@</kbd></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- dropdown moved to toolbar-left -->
+        
+        <div id="context-menu" class="context-menu hidden"></div>
+    </div>
+    <script src="<!-- SCRIPT_URI -->"></script>
+</body>
+</html>

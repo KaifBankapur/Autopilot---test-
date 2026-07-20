@@ -12,10 +12,12 @@ import json
 import re
 import time
 from typing import Dict, Any, List, Tuple
+
 from ..shared_state import SharedState
 from ..services.llm_service import llm_service
 from ..api.security import safe_join
 from ..logging_config import get_logger
+from ..config import settings
 from ..schemas.agent_outputs import StepStatus
 from .prompts import (
     FRONTEND_SYSTEM_PROMPT_TEMPLATE,
@@ -131,18 +133,25 @@ class FrontendEngineerAgent:
             backend_url=backend_url
         )
         
-        state.add_message("frontend_engineer", "Starting frontend code generation...", "info")
+        message_history = [{"role": "user", "content": prompt}]
+        sys_prompt_json = system_prompt + "\n\nRespond ONLY with a valid JSON object or array."
         
         for attempt in range(1, max_retries + 1):
             logger.info("Generating frontend code", attempt=attempt, max_retries=max_retries)
             state.add_message("frontend_engineer", f"Generation attempt {attempt}/{max_retries}", "info")
             
             try:
-                code_json_str = llm_service.chat_json(
-                    prompt=prompt,
-                    system_prompt=system_prompt,
+                code_json_str = llm_service.chat_multiturn(
+                    messages=message_history,
+                    system_prompt=sys_prompt_json,
+                    format_json=True,
                     model_tier="coding"
                 )
+                
+                # Cleanup potential markdown wrapper just in case
+                code_json_str = llm_service.extract_code_block(code_json_str, default=code_json_str)
+                message_history.append({"role": "assistant", "content": code_json_str})
+                
                 files = json.loads(code_json_str)
                 
                 # Handle nested "files" key
@@ -170,22 +179,22 @@ class FrontendEngineerAgent:
                     )
                     
                     # Feed errors back to LLM for correction
-                    prompt = (
+                    retry_msg = (
                         f"Your previous output had these validation errors:\n"
                         + "\n".join(f"- {e}" for e in validation_errors) +
-                        f"\n\nPlease fix these issues and regenerate ALL frontend files as a valid JSON object. "
-                        f"Original task: {task_description}"
+                        f"\n\nPlease fix these issues and regenerate ALL frontend files as a valid JSON object."
                     )
+                    message_history.append({"role": "user", "content": retry_msg})
                     
             except json.JSONDecodeError as e:
                 logger.warning("Frontend JSON parse failed", error=str(e))
                 state.add_message("frontend_engineer", f"JSON parse failed: {str(e)[:200]}", "error")
-                prompt = (
+                retry_msg = (
                     f"Your previous response was not valid JSON: {str(e)}\n\n"
                     f"Please respond with ONLY a valid JSON object where keys are file paths "
-                    f"and values are file contents. No markdown wrappers.\n\n"
-                    f"Original task: {task_description}"
+                    f"and values are file contents. No markdown wrappers."
                 )
+                message_history.append({"role": "user", "content": retry_msg})
                 
             except Exception as e:
                 logger.error("Failed to generate frontend code", error=str(e))
@@ -211,11 +220,85 @@ class FrontendEngineerAgent:
             )
         }
 
-    def run(self, state: SharedState) -> SharedState:
-        """Execute the Frontend Engineer workflow on the given state."""
-        logger.info("Frontend Engineer starting task")
-        start_time = time.time()
+    # ================================================================
+    # Agentic Mode (Phase 3)
+    # ================================================================
+    
+    def _run_agentic(self, state: SharedState) -> SharedState:
+        """Run the frontend engineer in agentic tool-calling mode."""
+        from ..core.agentic_loop import run_agentic_loop, LoopConfig, LoopStatus
+        from .agentic_prompts import AGENTIC_FRONTEND_SYSTEM_PROMPT, FRONTEND_TOOLS
         
+        frontend_task = ""
+        if state.plan:
+            for step in state.plan:
+                if step.get("agent") in ["frontend_engineer", "frontend"]:
+                    frontend_task = step.get("description", "Create a modern web UI.")
+                    break
+        
+        backend_url = state.get_artifact("backend_url", "http://localhost:8000")
+        
+        task = (
+            f"User Request: {state.user_request}\n"
+            f"System Analysis: {state.analysis}\n"
+            f"Frontend Task: {frontend_task}\n"
+            f"Backend API URL: {backend_url}\n"
+        )
+        
+        def on_message(role, content):
+            if role == "assistant" and content:
+                state.add_message("frontend_engineer", content[:300], "info")
+                
+        # Phase 6: Tier Escalation
+        plan = state.plan or []
+        idx = state.current_step_index
+        step_name = plan[idx].get("name", f"step_{idx}") if idx < len(plan) else "unknown"
+        existing = state.step_results.get(step_name)
+        attempt = existing.attempt_count if existing else 1
+        
+        current_tier = "coding"
+        if attempt >= 2:
+            current_tier = "planning"
+            state.add_message("supervisor", f"Escalating frontend to {current_tier} model tier (Attempt {attempt})", "warning")
+        
+        config = LoopConfig(
+            max_iterations=settings.AGENTIC_MAX_ITERATIONS,
+            max_tokens=settings.AGENTIC_TOKEN_BUDGET,
+            model_tier=current_tier,
+            tool_names=FRONTEND_TOOLS,
+            on_message=on_message,
+            enable_reviewer=True,
+        )
+        
+        result = run_agentic_loop(
+            system_prompt=AGENTIC_FRONTEND_SYSTEM_PROMPT,
+            task=task,
+            config=config,
+        )
+        
+        # Phase 6: Run-level budget tracking
+        current_tokens = state.workflow_metrics.get("total_tokens", 0)
+        state.workflow_metrics["total_tokens"] = current_tokens + getattr(result, "total_tokens_used", 0)
+        if state.workflow_metrics["total_tokens"] > getattr(settings, "MAX_BUDGET_TOKENS", 500_000):
+            raise RuntimeError(f"Global token budget exceeded! Used: {state.workflow_metrics['total_tokens']}")
+        
+        if result.status == LoopStatus.TOOL_CALL_UNSUPPORTED:
+            logger.warning("Tool calling not supported. Falling back to legacy.")
+            return self._run_legacy(state)
+        
+        # Update state with generated frontend artifacts
+        frontend_dir = safe_join(os.getcwd(), self.output_dir, "frontend")
+        if os.path.exists(frontend_dir):
+            files = [f for f in os.listdir(frontend_dir) if os.path.isfile(os.path.join(frontend_dir, f))]
+            state.update_artifact("frontend_dir", frontend_dir)
+            state.update_artifact("frontend_files", files)
+            state.update_artifact("frontend_port", 8080)
+            state.update_artifact("frontend_generated", True)
+        
+        return state
+    
+    def _run_legacy(self, state: SharedState) -> SharedState:
+        """Run the frontend engineer in legacy mode."""
         is_3d = False
         if state.analysis and state.analysis.get("requirements"):
             is_3d = state.analysis["requirements"].get("3d_graphics", False) or state.analysis["requirements"].get("three_d_graphics", False)
@@ -231,45 +314,57 @@ class FrontendEngineerAgent:
                     
         backend_url = state.get_artifact("backend_url", "http://localhost:8000")
         
+        files_dict = self._generate_frontend_code(
+            frontend_task, is_3d, backend_url, state
+        )
+        
+        frontend_dir = safe_join(os.getcwd(), self.output_dir, "frontend")
+        os.makedirs(frontend_dir, exist_ok=True)
+        
+        for filepath, content in files_dict.items():
+            safe_file_path = safe_join(frontend_dir, filepath)
+            os.makedirs(os.path.dirname(safe_file_path), exist_ok=True)
+            with open(safe_file_path, 'w', encoding='utf-8') as f:
+                if isinstance(content, dict):
+                    json.dump(content, f, indent=2)
+                else:
+                    f.write(str(content))
+        
+        launcher = safe_join(frontend_dir, "run_frontend.bat")
+        with open(launcher, 'w') as f:
+            f.write("@echo off\nif exist package.json (npm install && npm run dev) else (python -m http.server 8080)\npause")
+        
+        state.update_artifact("frontend_dir", frontend_dir)
+        state.update_artifact("frontend_files", list(files_dict.keys()))
+        state.update_artifact("frontend_port", 5173 if "package.json" in files_dict else 8080)
+        state.update_artifact("frontend_generated", True)
+        
+        return state
+    
+    # ================================================================
+    # Entry Point
+    # ================================================================
+    
+    def run(self, state: SharedState) -> SharedState:
+        """Execute the Frontend Engineer workflow on the given state."""
+        logger.info("Frontend Engineer starting task")
+        start_time = time.time()
+        
         try:
-            files_dict = self._generate_frontend_code(
-                frontend_task, is_3d, backend_url, state
-            )
+            if settings.AGENTIC_MODE:
+                state = self._run_agentic(state)
+            else:
+                state = self._run_legacy(state)
             
-            frontend_dir = safe_join(os.getcwd(), self.output_dir, "frontend")
-            os.makedirs(frontend_dir, exist_ok=True)
-            
-            for filepath, content in files_dict.items():
-                # Prevent path traversal
-                safe_file_path = safe_join(frontend_dir, filepath)
-                os.makedirs(os.path.dirname(safe_file_path), exist_ok=True)
-                with open(safe_file_path, 'w', encoding='utf-8') as f:
-                    if isinstance(content, dict):
-                        json.dump(content, f, indent=2)
-                    else:
-                        f.write(str(content))
-            
-            logger.info("Frontend files generated successfully", directory=frontend_dir, files=list(files_dict.keys()))
-            
-            # Create a launcher script
-            launcher = safe_join(frontend_dir, "run_frontend.bat")
-            with open(launcher, 'w') as f:
-                f.write("@echo off\nif exist package.json (npm install && npm run dev) else (python -m http.server 8080)\npause")
-            
-            # Update state
             duration = time.time() - start_time
-            state.update_artifact("frontend_dir", frontend_dir)
-            state.update_artifact("frontend_files", list(files_dict.keys()))
-            state.update_artifact("frontend_port", 5173 if "package.json" in files_dict else 8080)
-            state.update_artifact("frontend_generated", True)
             state.status = "frontend_generated"
             
             state.add_message(
                 "frontend_engineer",
-                f"Frontend generated in {duration:.1f}s. Files: {', '.join(files_dict.keys())}",
+                f"Frontend generated in {duration:.1f}s.",
                 "info",
-                directory=frontend_dir,
-                duration=duration
+                duration=duration,
+                mode="agentic" if settings.AGENTIC_MODE else "legacy",
             )
             
         except Exception as e:

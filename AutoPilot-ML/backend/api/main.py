@@ -9,6 +9,8 @@ from fastapi.staticfiles import StaticFiles
 
 from .routes import router
 from .ws import ws_router
+from .fs_routes import router as fs_router
+from .terminal import terminal_router
 from .middleware import (
     RequestIDMiddleware,
     TimingMiddleware,
@@ -72,13 +74,13 @@ app.add_exception_handler(Exception, global_exception_handler)
 # Include API routes
 app.include_router(router)
 app.include_router(ws_router)
+app.include_router(fs_router)
+app.include_router(terminal_router)
 
 # Ensure directories exist
 settings.ensure_directories()
-os.makedirs("ide", exist_ok=True)
 os.makedirs("generated_apps/frontend", exist_ok=True)
 
-# Mount static files
+# Mount static files for downloads and preview only
 app.mount("/downloads", StaticFiles(directory="generated_apps"), name="downloads")
 app.mount("/preview", StaticFiles(directory="generated_apps/frontend"), name="preview")
-app.mount("/", StaticFiles(directory="ide", html=True), name="ide")

@@ -112,7 +112,6 @@ services:
         # Add Docker files
         self._create_docker_files(package_dir, state)
         
-        # Create README
         readme = f"""# AutoPilot-ML Generated App
 
 ## Quick Start (Docker)
@@ -126,6 +125,13 @@ services:
 - `frontend/` - Web UI
 - `docker-compose.yml` - Container configuration
 """
+        # M3: Append warning if dataset was synthetic
+        if getattr(state, "dataset_source", "") == "synthetic":
+            readme += """
+## ⚠️ Data Warning
+**Note:** The machine learning model in this repository was trained on **synthetic data** because a valid dataset was not provided during generation. This means the model's predictions are NOT based on real-world patterns and should not be used in production without being retrained on actual data.
+"""
+
         with open(safe_join(package_dir, "README.md"), "w") as f:
             f.write(readme)
             

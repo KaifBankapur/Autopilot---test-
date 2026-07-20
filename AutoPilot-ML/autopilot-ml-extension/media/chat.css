@@ -1,0 +1,360 @@
+:root {
+    --autopilot-stroke-primary: var(--vscode-input-border, var(--vscode-panel-border, #3c3c3c));
+    --autopilot-stroke-secondary: var(--vscode-panel-border, #3c3c3c);
+    --autopilot-surface-border-radius: 8px;
+    --composer-pane-background: var(--vscode-editor-background);
+    --conversation-editor-message-top-inset: 10px;
+}
+
+body {
+    padding: 0;
+    margin: 0;
+    color: var(--vscode-editor-foreground);
+    background-color: var(--composer-pane-background);
+    font-family: var(--vscode-font-family);
+    font-size: 11px;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+.chat-container {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    position: relative;
+    background: var(--composer-pane-background);
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* State Management */
+.chat-container.empty .chat-history {
+    display: none;
+}
+.chat-container.empty .chat-input-container {
+    order: 2;
+}
+.chat-container.empty .empty-state-content {
+    order: 3;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: 40px;
+}
+
+.chat-container:not(.empty) .chat-history {
+    order: 2;
+    flex: 1;
+    display: flex;
+    padding-top: var(--conversation-editor-message-top-inset);
+}
+.chat-container:not(.empty) .chat-input-container {
+    order: 3;
+    padding-bottom: 10px;
+}
+.chat-container:not(.empty) .empty-state-content {
+    display: none;
+}
+
+.empty-state-content {
+    padding: 20px;
+    gap: 30px;
+}
+
+.logo-container {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+}
+
+.logo-container svg {
+    width: 48px;
+    height: 48px;
+    opacity: 0.8;
+}
+
+.keybindings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    min-width: 200px;
+    margin-top: 20px;
+}
+
+.keybinding-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.keybinding-item kbd {
+    background-color: var(--vscode-editor-inactiveSelectionBackground);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: var(--vscode-editor-font-family, Consolas, 'Courier New', monospace);
+    font-size: 11px;
+    border: 1px solid var(--vscode-panel-border);
+}
+
+.chat-history {
+    overflow-y: auto;
+    padding: 10px;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.message {
+    padding: 8px;
+    border-radius: 4px;
+    line-height: 1.4;
+    word-wrap: break-word;
+    font-size: 13px;
+    font-family: "Segoe WPC", "Segoe UI", sans-serif;
+}
+
+.system-msg {
+    background-color: var(--vscode-editor-inactiveSelectionBackground);
+}
+
+.user-msg {
+    align-self: flex-end;
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    border-radius: 8px 8px 0px 8px;
+    max-width: 85%;
+}
+
+.bot-msg {
+    align-self: flex-start;
+    background-color: var(--vscode-editor-inactiveSelectionBackground);
+    border-radius: 8px 8px 8px 0px;
+    max-width: 95%;
+}
+
+.chat-input-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.input-wrapper {
+    background: color-mix(in srgb, var(--vscode-input-background) 60%, transparent);
+    border: 1px solid color-mix(in srgb, var(--vscode-editor-foreground) 15%, transparent);
+    border-radius: var(--autopilot-surface-border-radius);
+    margin: 10px;
+    transition: box-shadow 100ms ease-in-out, border-color 100ms ease-in-out;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.input-wrapper:focus-within {
+    border-color: var(--vscode-focusBorder);
+}
+
+textarea {
+    width: 100%;
+    margin: 1px 0px 0px;
+    padding: 10px 16px 0px;
+    min-height: 100px;
+    background-color: transparent;
+    color: var(--vscode-input-foreground);
+    border: none;
+    resize: none;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.input-toolbar {
+    margin: 0px 0px 16px;
+    padding: 8px 12px 4px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.toolbar-left, .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.toolbar-left {
+    flex: 1;
+    min-width: 0;
+}
+
+.mode-selector-pill,
+.model-select-pill {
+    background: color-mix(in srgb, var(--vscode-editor-foreground) 14%, transparent); /* Matching srgb ... / 0.14 */
+    color: var(--vscode-editor-foreground);
+    border: none;
+    border-radius: 6px;
+    padding: 2px 4px 2px 8px; /* Exact match from screenshot 4 */
+    height: 20px; /* Exact match from screenshot 4 height (44 x 20) */
+    box-sizing: border-box;
+    font-family: var(--vscode-font-family);
+    font-size: 11px;
+    outline: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 1;
+    min-width: 0;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.mode-selector-pill:hover,
+.model-select-pill:hover {
+    background: color-mix(in srgb, var(--vscode-editor-foreground) 20%, transparent);
+    color: var(--vscode-editor-foreground);
+}
+
+.model-select-label {
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.composer-button-area {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+.icon-btn {
+    cursor: pointer;
+    font-size: 14px;
+    padding: 4px;
+    border-radius: 4px;
+    color: #F0F0F0BD; /* Exact match from screenshot 3 */
+    transition: opacity 0.2s, background-color 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-btn:hover {
+    background-color: var(--vscode-list-hoverBackground);
+    color: var(--vscode-editor-foreground);
+}
+
+.icon-btn.active {
+    color: var(--vscode-charts-red);
+    opacity: 1;
+}
+
+/* Custom Dropdown for Mode Selection */
+.custom-dropdown {
+    box-sizing: border-box;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--vscode-editor-foreground) 10%, transparent);
+    align-items: stretch;
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    margin-bottom: 8px;
+    width: 140px;
+    min-width: 170px;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--vscode-widget-shadow) 40%, transparent);
+    padding: 4px;
+    gap: 2px;
+    z-index: 2000;
+    background: var(--vscode-menu-background);
+}
+
+.dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    cursor: pointer;
+    font: 12px "Segoe WPC", "Segoe UI", sans-serif;
+    color: var(--vscode-menu-foreground, var(--vscode-editor-foreground));
+    border-radius: 4px;
+}
+
+.dropdown-item-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dropdown-item:hover {
+    background: color-mix(in srgb, var(--vscode-list-hoverBackground) 80%, transparent);
+}
+
+.dropdown-item.selected {
+    background: var(--vscode-list-activeSelectionBackground);
+}
+
+/* Attachments and Context Menus */
+.attachments-container {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 0 10px;
+}
+
+.attachment-chip {
+    background-color: var(--vscode-badge-background);
+    color: var(--vscode-badge-foreground);
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.attachment-chip .remove-btn {
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.context-menu {
+    position: absolute;
+    bottom: 80px;
+    left: 10px;
+    width: calc(100% - 20px);
+    max-height: 200px;
+    overflow-y: auto;
+    background-color: var(--vscode-dropdown-background);
+    border: 1px solid var(--vscode-dropdown-border);
+    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    z-index: 1000;
+    border-radius: 4px;
+}
+
+.context-item {
+    padding: 6px 10px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.context-item:hover, .context-item.selected {
+    background-color: var(--vscode-list-hoverBackground);
+    color: var(--vscode-list-hoverForeground);
+}

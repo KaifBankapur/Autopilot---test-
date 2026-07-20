@@ -11,6 +11,11 @@
     <!-- GSAP for Butter-Smooth Animations -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     
+    <!-- xterm.js Terminal Emulator -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+
     <!-- Monaco Editor Loader -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
 </head>
@@ -407,15 +412,15 @@
                     <div class="command-palette-list" id="commandPaletteList"></div>
                 </div>
 
-                <!-- Settings Modal -->
-                <div class="settings-modal" id="settingsModal">
-                    <div class="settings-header">
-                        <h2>Settings</h2>
-                        <div class="close-btn" id="closeSettings">
+                <dialog class="dialog" id="settingsModal">
+                    <div class="dialog-header">
+                        <h2 class="dialog-title">Settings</h2>
+                        <p class="dialog-description">Manage IDE preferences and local AI model configurations.</p>
+                        <button class="dialog-close" id="closeSettings" aria-label="Close">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                        </div>
+                        </button>
                     </div>
-                    <div class="settings-content">
+                    <div class="dialog-content no-scrollbar">
                         <div class="setting-group">
                             <label>AI Model</label>
                             <select class="settings-input" id="aiModelSelect">
@@ -456,7 +461,10 @@
                             </select>
                         </div>
                     </div>
-                </div>
+                    <div class="dialog-footer">
+                        <button class="btn-apply" id="btnSaveSettings">Save Changes</button>
+                    </div>
+                </dialog>
             </div>
 
             <!-- Resize Handle (Horizontal — between editor and bottom panel) -->
@@ -486,14 +494,8 @@
                     </div>
                 </div>
                 <div class="panel-content">
-                    <div class="panel-view active" id="panel-terminal">
-                        <div class="terminal-output" id="terminalOutput">
-                            <div class="terminal-line"><span style="color: #4ec9b0;">autopilot@ml</span>:<span style="color: #569cd6;">~/project</span>$ <span class="terminal-cursor">█</span></div>
-                        </div>
-                        <div class="terminal-input-row">
-                            <span style="color: var(--text-secondary); font-size: 12px;">$</span>
-                            <input type="text" class="terminal-input" id="terminalInput" placeholder="Type command...">
-                        </div>
+                    <div class="panel-view active" id="panel-terminal" style="padding: 4px;">
+                        <div id="terminal-container" style="width: 100%; height: 100%; overflow: hidden;"></div>
                     </div>
                     <div class="panel-view" id="panel-problems">
                         <div style="padding: 12px; color: var(--text-secondary); font-size: 12px;">No problems detected in workspace.</div>
@@ -519,53 +521,79 @@
                 </div>
             </div>
             
-            <div class="chat-container" id="chatContainer">
-                <!-- System Welcome Message -->
-                <div class="message system" style="opacity: 1; transform: translateY(0);">
-                    Welcome to <strong>AutoPilot-ML</strong>. I am your local AI assistant.
-                    <br><br>
-                    <span style="color: var(--text-secondary);">
-                        <b>Ctrl+K</b> — Inline code edit &nbsp;|&nbsp; 
-                        <b>Ctrl+L</b> — Focus chat &nbsp;|&nbsp; 
-                        <b>Ctrl+J</b> — Toggle terminal
-                    </span>
-                </div>
-            </div>
-            
-            <div class="input-area-wrapper">
-                <!-- @-Mentions Dropdown -->
-                <div class="mentions-dropdown" id="mentionsDropdown" style="display:none;">
-                    <div class="mentions-header">Files in workspace</div>
-                    <div class="mentions-list" id="mentionsList"></div>
-                </div>
-                <div class="input-area">
-                    <div class="mentioned-files" id="mentionedFiles" style="display:none;"></div>
-                    <textarea id="userInput" placeholder="Ask AutoPilot... (@ to mention files)" rows="1"></textarea>
-                    <div class="input-actions">
-                        <div style="display:flex; gap:8px; align-items:center;">
-                            <div class="context-chip" id="btnAddFile" style="padding: 2px 6px;" title="Attach Context or Image">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <div class="thread-root" id="messageScrollerRoot">
+                <div class="thread-viewport" id="chatContainer">
+                    <div class="thread-messages" id="chatContent">
+                        <!-- System Welcome Message -->
+                        <div class="message-root" data-align="start" style="opacity: 1; transform: translateY(0);">
+                            <div class="message-avatar">AI</div>
+                            <div class="message-bubble assistant">
+                                <div class="message-parts">
+                                    Welcome to <strong>AutoPilot-ML</strong>. I am your local AI assistant.
+                                    <br><br>
+                                    <span style="color: var(--text-secondary);">
+                                        <b>Ctrl+K</b> — Inline code edit &nbsp;|&nbsp; 
+                                        <b>Ctrl+L</b> — Focus chat &nbsp;|&nbsp; 
+                                        <b>Ctrl+J</b> — Toggle terminal
+                                    </span>
+                                </div>
                             </div>
-                            <div class="context-chip" id="contextChip">
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-                                Context
-                            </div>
-                            <select class="model-select" id="modelSelect">
-                                <option value="qwen2.5-coder:7b">Qwen2.5 Coder 7B</option>
-                                <option value="llama-3.2-3b">Llama 3.2 3B</option>
-                                <option value="mistral">Mistral 7B</option>
-                                <option value="phi3">Phi-3 Mini</option>
+                        </div>
+
+                    </div>
+                    
+                    <!-- Thread Footer / Composer -->
+                    <div class="thread-viewport-footer">
+                        
+                        <!-- Mode Selector -->
+                        <div class="mode-selector-container">
+                            <select id="chatModeSelector" class="mode-selector-dropdown">
+                                <option value="chat">💬 Chat (Fast Q&A)</option>
+                                <option value="edit">✍️ Edit (Targeted Diff)</option>
+                                <option value="debug">🐛 Debug (Error Fix)</option>
+                                <option value="plan">📝 Plan (Step-by-Step)</option>
+                                <option value="agent" selected>🤖 Agent (Autonomous)</option>
                             </select>
                         </div>
-                        <button id="sendBtn" class="btn-send">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-                        </button>
+
+                        <!-- @-Mentions Dropdown -->
+                        <div class="mentions-dropdown" id="mentionsDropdown" style="display:none;">
+                            <div class="mentions-header">Files in workspace</div>
+                            <div class="mentions-list" id="mentionsList"></div>
+                        </div>
+                        <div class="composer-root">
+                            <div class="mentioned-files" id="mentionedFiles" style="display:none;"></div>
+                            <textarea class="composer-input" id="userInput" placeholder="Ask AutoPilot... (@ to mention files)" rows="1"></textarea>
+                            <div class="composer-actions">
+                                <div style="display:flex; gap:8px; align-items:center;">
+                                    <div class="context-chip" id="btnAddFile" style="padding: 2px 6px;" title="Attach Context or Image">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                    </div>
+                                    <div class="context-chip" id="contextChip">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                                        Context
+                                    </div>
+                                    <select class="model-select" id="modelSelect" style="display:none;">
+                                        <option value="qwen2.5-coder:7b">Qwen2.5 Coder 7B</option>
+                                        <option value="llama-3.2-3b">Llama 3.2 3B</option>
+                                        <option value="mistral">Mistral 7B</option>
+                                        <option value="phi3">Phi-3 Mini</option>
+                                    </select>
+                                </div>
+                                <button id="sendBtn" class="composer-send">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                                </button>
+                            </div>
+                        </div>
                     </div>
-                    <!-- Hidden file input for the + button -->
-                    <input type="file" id="fileUploader" style="display: none;" multiple>
                 </div>
+                
+                <!-- Message Scroller Button -->
+                <button class="message-scroller-button scroll-to-bottom" id="btnScrollToBottom" aria-label="Scroll to bottom">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+                <input type="file" id="fileUploader" style="display: none;" multiple>
             </div>
-        </div>
         </div>
         
         <!-- AI Sidebar Closed Handle (Sliding Pane) -->

@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 class BuildRequest(BaseModel):
     user_request: str = Field(..., min_length=10, max_length=2000, description="The user's project request.")
+    mode: str = Field(default="agent", description="The mode of execution: chat, architect, or agent.")
 
 class PlanStep(BaseModel):
     name: str

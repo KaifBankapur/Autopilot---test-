@@ -39,6 +39,25 @@ async def memory_stats():
     stats = vector_memory.get_stats()
     return MemoryStatsResponse(**stats)
 
+@router.get("/models")
+async def get_models():
+    """Get list of available Ollama models."""
+    try:
+        models_response = llm_service.client.list()
+        models = []
+        if hasattr(models_response, 'models'):
+            for m in models_response.models:
+                name = m.model if hasattr(m, 'model') else m.name
+                models.append({"id": name, "name": name})
+        elif isinstance(models_response, dict) and "models" in models_response:
+            for m in models_response["models"]:
+                name = m.get("model") or m.get("name")
+                models.append({"id": name, "name": name})
+        return {"models": models}
+    except Exception as e:
+        logger.warning(f"Failed to fetch models: {e}")
+        return {"models": [{"id": settings.DEFAULT_LLM_MODEL, "name": f"{settings.DEFAULT_LLM_MODEL} (Default)"}]}
+
 @router.post("/build", response_model=BuildResponse)
 async def build_project(request: BuildRequest):
     """
@@ -48,7 +67,7 @@ async def build_project(request: BuildRequest):
     logger.info("Received build request", request=request.user_request[:50])
     
     # Run the workflow asynchronously (it internally uses to_thread for blocking ops)
-    state = await run_planning_workflow(request.user_request)
+    state = await run_planning_workflow(request.user_request, mode=request.mode)
     
     # Construct response matching schema
     return BuildResponse(

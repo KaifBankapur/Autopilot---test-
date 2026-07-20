@@ -64,6 +64,7 @@ from .agents.backend_engineer import BackendEngineerAgent
 from .agents.frontend_engineer import FrontendEngineerAgent
 from .agents.integration_agent import IntegrationAgent
 from .agents.reviewer_agent import ReviewerAgent
+from .agents.data_resolution import DataResolutionAgent
 from .memory.vector_memory import VectorMemory, vector_memory
 from .memory.error_pattern_memory import ErrorPatternMemory
 from .services.llm_service import llm_service
@@ -71,6 +72,8 @@ from .services.diagnostics import diagnostics
 from .services.git_manager import git_manager
 from .services.audit_logger import audit_logger
 from .core.data_collector import data_collector
+from .core.executor_node import executor_node as _executor_node_fn, prepare_diffs_for_state
+from .core.verification_tools import verification_node as _verification_node_fn
 from .config import settings
 from .logging_config import get_logger
 
@@ -86,6 +89,7 @@ _backend_engineer = BackendEngineerAgent()
 _frontend_engineer = FrontendEngineerAgent()
 _integration_agent = IntegrationAgent()
 _reviewer_agent = ReviewerAgent()
+_data_resolution_agent = DataResolutionAgent()
 
 
 # ================================================================
@@ -114,6 +118,20 @@ def initialize_node(state: SharedState) -> dict:
     
     state.add_message("supervisor", f"Workflow started for: {state.user_request[:100]}", "info")
     
+    # Index the codebase for context retrieval
+    try:
+        from .core.codebase_indexer import codebase_indexer
+        index_stats = codebase_indexer.index_workspace()
+        state.add_message(
+            "supervisor",
+            f"Codebase indexed: {index_stats.get('files_changed', 0)} files changed, "
+            f"{index_stats.get('chunks_indexed', 0)} chunks indexed in {index_stats.get('duration_seconds', 0)}s",
+            "info",
+        )
+    except Exception as e:
+        logger.warning("Codebase indexing failed, proceeding without context retrieval.", error=str(e))
+        state.add_message("supervisor", f"Codebase indexing skipped: {str(e)[:100]}", "warning")
+    
     # Check dataset availability
     if state.dataset_path and os.path.exists(state.dataset_path):
         state.update_artifact("dataset_available", True)
@@ -129,7 +147,8 @@ def initialize_node(state: SharedState) -> dict:
         "status": state.status,
         "artifacts": state.artifacts,
         "outputs": state.outputs,
-        "messages": state.messages,
+        "messages": state.consume_pending_messages(),
+        "metadata": state.metadata,
     }
 
 
@@ -165,8 +184,184 @@ def plan_node(state: SharedState) -> dict:
         "memory_results": state.memory_results,
         "current_step_index": 0,
         "status": state.status,
-        "messages": state.messages,
+        "messages": state.consume_pending_messages(),
     }
+
+
+def context_retriever_node(state: SharedState) -> dict:
+    """Retrieve relevant codebase context for the current task step."""
+    plan = state.plan or []
+    idx = state.current_step_index
+    
+    if idx >= len(plan):
+        return {"metadata": state.metadata}
+    
+    step = plan[idx]
+    step_description = step.get("description", "")
+    step_name = step.get("name", f"step_{idx}")
+    
+    state.add_message("context_retriever", f"Retrieving context for step: {step_name}", "info")
+    
+    try:
+        from .core.codebase_indexer import codebase_indexer
+        context = codebase_indexer.get_context_for_task(
+            task_description=f"{state.user_request}\n\nCurrent step: {step_description}",
+            max_chunks=10,
+            max_context_chars=8000,
+        )
+        state.metadata["current_step_context"] = context
+        state.add_message(
+            "context_retriever",
+            f"Retrieved codebase context ({len(context)} chars) for step '{step_name}'.",
+            "info",
+        )
+    except Exception as e:
+        logger.warning("Context retrieval failed.", error=str(e))
+        state.metadata["current_step_context"] = ""
+        state.add_message("context_retriever", f"Context retrieval failed: {str(e)[:100]}", "warning")
+    
+    return {"metadata": state.metadata, "messages": state.consume_pending_messages()}
+
+
+def chat_node(state: SharedState) -> dict:
+    """Handle chat requests strictly by retrieving context and answering."""
+    state.add_message("chat_agent", "Processing chat request...", "info")
+    
+    context = ""
+    try:
+        from .core.codebase_indexer import codebase_indexer
+        context = codebase_indexer.get_context_for_task(
+            task_description=state.user_request,
+            max_chunks=15,
+            max_context_chars=12000,
+        )
+        state.metadata["chat_context"] = context
+    except Exception as e:
+        logger.warning("Context retrieval failed in chat mode.", error=str(e))
+        state.metadata["chat_context"] = ""
+        
+    from .services.llm_service import llm_service
+    prompt = f"""You are AutoPilot-ML, an expert AI programming assistant.
+The user has asked a question about their codebase.
+Use the provided codebase context to answer accurately. Do NOT output file modifications.
+
+User Request: {state.user_request}
+
+{context}
+"""
+    response = llm_service.chat(prompt=prompt, model_tier="fast")
+    state.update_artifact("chat_response", response)
+    state.add_message("chat_agent", "Chat response generated.", "success")
+    state.status = "completed"
+    
+    return {
+        "artifacts": state.artifacts,
+        "outputs": state.outputs,
+        "messages": state.consume_pending_messages(),
+        "metadata": state.metadata,
+        "status": state.status
+    }
+
+def edit_node(state: SharedState) -> dict:
+    """Fast-path inline editing mode."""
+    state.add_message("edit_agent", "Processing inline edit...", "info")
+    
+    context = state.metadata.get("chat_context", "")
+    if not context:
+        try:
+            from .core.codebase_indexer import codebase_indexer
+            context = codebase_indexer.get_context_for_task(
+                task_description=state.user_request,
+                max_chunks=10,
+                max_context_chars=8000,
+            )
+        except Exception as e:
+            logger.warning("Context retrieval failed in edit mode.", error=str(e))
+            
+    from .services.llm_service import llm_service
+    prompt = f"""You are an expert AI programming assistant.
+The user has requested an edit to their codebase.
+Return EXACTLY ONE markdown code block with the necessary code. Do not wrap it in JSON. Just return the raw code block.
+Include the full file content if you are modifying a single file, or just the snippet if it's a small change.
+
+Codebase context:
+{context}
+
+User Request: {state.user_request}
+"""
+    response = llm_service.chat(prompt=prompt, model_tier="coding")
+    state.update_artifact("edit_response", response)
+    state.add_message("edit_agent", "Edit generated.", "success")
+    state.status = "completed"
+    
+    return {
+        "artifacts": state.artifacts,
+        "outputs": state.outputs,
+        "messages": state.consume_pending_messages(),
+        "metadata": state.metadata,
+        "status": state.status
+    }
+
+def debug_node(state: SharedState) -> dict:
+    """Fast-path debugging mode."""
+    state.add_message("debug_agent", "Analyzing error...", "info")
+    
+    context = state.metadata.get("chat_context", "")
+    if not context:
+        try:
+            from .core.codebase_indexer import codebase_indexer
+            context = codebase_indexer.get_context_for_task(
+                task_description=state.user_request,
+                max_chunks=15,
+                max_context_chars=12000,
+            )
+        except Exception as e:
+            logger.warning("Context retrieval failed in debug mode.", error=str(e))
+            
+    from .services.llm_service import llm_service
+    prompt = f"""You are an expert debugging assistant.
+Analyze the following error or bug report. Use the codebase context to identify the root cause and provide a fix.
+Provide your reasoning, followed by a markdown code block containing the fixed code.
+
+Codebase context:
+{context}
+
+User Bug Report: {state.user_request}
+"""
+    response = llm_service.chat(prompt=prompt, model_tier="coding")
+    state.update_artifact("debug_response", response)
+    state.add_message("debug_agent", "Debug analysis complete.", "success")
+    state.status = "completed"
+    
+    return {
+        "artifacts": state.artifacts,
+        "outputs": state.outputs,
+        "messages": state.consume_pending_messages(),
+        "metadata": state.metadata,
+        "status": state.status
+    }
+
+
+def data_resolution_node(state: SharedState) -> dict:
+    """Resolve the dataset before ML training — validates user data or generates synthetic."""
+    state.add_message("supervisor", "Resolving dataset (user-provided or synthetic)...", "info")
+    start = time.time()
+    
+    try:
+        state = _data_resolution_agent.run(state)
+        duration = time.time() - start
+        source = state.get_artifact("dataset_source", "unknown")
+        state.add_message(
+            "supervisor",
+            f"Dataset resolved in {duration:.1f}s (source: {source})",
+            "info"
+        )
+    except Exception as e:
+        duration = time.time() - start
+        state.add_message("supervisor", f"Data resolution failed: {str(e)[:200]}", "error")
+        logger.error("Data resolution failed", error=str(e))
+    
+    return _extract_state_updates(state)
 
 
 def ml_engineer_node(state: SharedState) -> dict:
@@ -267,35 +462,39 @@ def reviewer_node(state: SharedState) -> dict:
     plan = state.plan or []
     idx = state.current_step_index
     if idx >= len(plan):
-        return {}
+        state.metadata["review_passed"] = True
+        return {"metadata": state.metadata}
         
     step = plan[idx]
     agent = step.get("agent", "")
     step_name = step.get("name", f"step_{idx}")
     
-    # Check attempts
+    # Check attempts — bypass review after too many retries
     existing = state.step_results.get(step_name)
     attempt_count = existing.attempt_count if existing else 1
     
     if attempt_count >= 3:
         state.add_message("supervisor", f"Max retries reached for {step_name}. Bypassing review.", "warning")
         state.metadata["review_passed"] = True
-        return {"metadata": state.metadata}
-        
-    result = _reviewer_agent.run(state, agent)
+        return {"metadata": state.metadata, "messages": state.consume_pending_messages()}
     
-    if not result.approved:
+    # ReviewerAgent.run() now returns a ReviewResult (approved + feedback)
+    review_result = _reviewer_agent.run(state, agent_name=agent)
+    
+    if not review_result.approved:
         state.metadata["review_passed"] = False
-        state.error = result.feedback
+        state.error = review_result.feedback
         if existing:
             existing.status = StepStatus.RETRYING
             existing.attempt_count += 1
-            existing.error = result.feedback
+            existing.error = review_result.feedback
             state.step_results[step_name] = existing
+        state.add_message("supervisor", f"Review rejected for {step_name}: {review_result.feedback[:200]}", "validation")
     else:
         state.metadata["review_passed"] = True
+        state.add_message("supervisor", f"Review approved for {step_name}.", "info")
         
-    return {"metadata": state.metadata, "messages": state.messages, "error": state.error, "step_results": state.step_results}
+    return {"metadata": state.metadata, "messages": state.consume_pending_messages(), "error": state.error, "step_results": state.step_results}
 
 
 def integration_agent_node(state: SharedState) -> dict:
@@ -328,39 +527,43 @@ def store_memory_node(state: SharedState) -> dict:
     """Store the completed project in vector memory."""
     state.add_message("supervisor", "Storing project in memory...", "info")
     
-    if state.status in ("completed", "partial_success", "completed_with_skipped"):
-        try:
-            metadata = {
-                "problem_type": state.analysis.get("problem_type", "unknown") if state.analysis else "unknown",
-                "status": state.status,
-                "execution_summary": state.get_execution_summary(),
-                "timestamp": time.time()
-            }
-            
-            generated_code = ""
-            if state.get_artifact("backend_code"):
-                generated_code += f"Backend:\n{state.get_artifact('backend_code')[:500]}...\n\n"
-            
-            memory_id = vector_memory.store_project(
-                user_request=state.user_request,
-                plan=state.plan or [],
-                generated_code=generated_code,
-                metadata=metadata
-            )
-            state.metadata["memory_id"] = memory_id
-            state.add_message("supervisor", f"Project stored in memory: {memory_id}", "info")
-            
-            # Save for fine-tuning
-            data_collector.save_run(
-                instruction=state.user_request,
-                generated_code=generated_code,
-                metadata=metadata
-            )
-        except Exception as e:
-            state.add_message("supervisor", f"Memory storage failed: {str(e)[:200]}", "error")
-            logger.error("Memory storage failed", error=str(e))
+    # Phase 6: Store all runs, but mark success flag for memory filtering
+    is_success = state.status in ("completed", "partial_success", "completed_with_skipped")
     
-    return {"metadata": state.metadata, "messages": state.messages}
+    try:
+        metadata = {
+            "problem_type": state.analysis.get("problem_type", "unknown") if state.analysis else "unknown",
+            "status": state.status,
+            "execution_summary": state.get_execution_summary(),
+            "timestamp": time.time(),
+            "quality_score": 1.0 if is_success else 0.0
+        }
+        
+        generated_code = ""
+        if state.get_artifact("backend_code"):
+            generated_code += f"Backend:\n{state.get_artifact('backend_code')[:500]}...\n\n"
+        
+        memory_id = vector_memory.store_project(
+            user_request=state.user_request,
+            plan=state.plan or [],
+            generated_code=generated_code,
+            metadata=metadata,
+            success=is_success
+        )
+        state.metadata["memory_id"] = memory_id
+        state.add_message("supervisor", f"Project stored in memory: {memory_id} (Success: {is_success})", "info")
+            
+        # Save for fine-tuning
+        data_collector.save_run(
+            instruction=state.user_request,
+            generated_code=generated_code,
+            metadata=metadata
+        )
+    except Exception as e:
+        state.add_message("supervisor", f"Memory storage failed: {str(e)[:200]}", "error")
+        logger.error("Memory storage failed", error=str(e))
+    
+    return {"metadata": state.metadata, "messages": state.consume_pending_messages()}
 
 
 def finalize_node(state: SharedState) -> dict:
@@ -393,7 +596,7 @@ def finalize_node(state: SharedState) -> dict:
         "status": state.status,
         "completed_at": state.completed_at,
         "metadata": state.metadata,
-        "messages": state.messages,
+        "messages": state.consume_pending_messages(),
     }
 
 
@@ -438,6 +641,7 @@ def supervisor_router(state: SharedState) -> str:
         "frontend": "frontend_engineer",
         "integration_agent": "integration_agent",
         "integration": "integration_agent",
+        "data_resolution": "data_resolution",
     }
     
     target_node = agent_node_map.get(agent)
@@ -462,9 +666,9 @@ def supervisor_router(state: SharedState) -> str:
 
 
 def reviewer_router(state: SharedState) -> str:
-    """Routes from reviewer back to engineer or forward to post_agent."""
+    """Routes from reviewer back to engineer or forward to executor."""
     if state.metadata.get("review_passed", True):
-        return "post_agent"
+        return "executor"
         
     plan = state.plan or []
     idx = state.current_step_index
@@ -480,8 +684,41 @@ def reviewer_router(state: SharedState) -> str:
         "integration_agent": "integration_agent",
         "integration": "integration_agent",
     }
-    target = agent_node_map.get(agent, "post_agent")
+    target = agent_node_map.get(agent, "executor")
     logger.info(f"Reviewer rejected. Routing back to {target}")
+    return target
+
+
+def verification_router(state: SharedState) -> str:
+    """Routes from verification — if checks passed, go to post_agent; if failed, loop back."""
+    if state.metadata.get("verification_passed", True):
+        return "post_agent"
+    
+    # Check retry count to prevent infinite loops
+    plan = state.plan or []
+    idx = state.current_step_index
+    step_name = plan[idx].get("name", f"step_{idx}") if idx < len(plan) else f"step_{idx}"
+    existing = state.step_results.get(step_name)
+    attempt_count = existing.attempt_count if existing else 1
+    
+    if attempt_count >= 3:
+        logger.warning(f"Max verification retries reached for {step_name}. Proceeding.")
+        return "post_agent"
+    
+    # Route back to the agent that produced the code
+    agent = plan[idx].get("agent", "") if idx < len(plan) else ""
+    agent_node_map = {
+        "ml_engineer": "ml_engineer",
+        "ml": "ml_engineer",
+        "backend_engineer": "backend_engineer",
+        "backend": "backend_engineer",
+        "frontend_engineer": "frontend_engineer",
+        "frontend": "frontend_engineer",
+        "integration_agent": "integration_agent",
+        "integration": "integration_agent",
+    }
+    target = agent_node_map.get(agent, "post_agent")
+    logger.info(f"Verification failed. Routing back to {target} with feedback.")
     return target
 
 
@@ -506,7 +743,7 @@ def advance_step_node(state: SharedState) -> dict:
         "current_step_index": new_idx,
         "step_results": state.step_results,
         "workflow_metrics": state.workflow_metrics,
-        "messages": state.messages,
+        "messages": state.consume_pending_messages(),
     }
 
 
@@ -528,7 +765,7 @@ def post_agent_node(state: SharedState) -> dict:
             "current_step_index": len(plan),
             "status": state.status,
             "error": state.error,
-            "messages": state.messages,
+            "messages": state.consume_pending_messages(),
         }
         
     state.metadata["loop_count"] = state.metadata.get("loop_count", 0) + 1
@@ -553,14 +790,14 @@ def post_agent_node(state: SharedState) -> dict:
                     "current_step_index": len(plan),
                     "status": state.status,
                     "error": state.error,
-                    "messages": state.messages,
+                    "messages": state.consume_pending_messages(),
                 }
     
     # Advance to next step
     new_idx = idx + 1
     return {
         "current_step_index": new_idx,
-        "messages": state.messages,
+        "messages": state.consume_pending_messages(),
     }
 
 
@@ -585,7 +822,7 @@ def _extract_state_updates(state: SharedState) -> dict:
         "status": state.status,
         "step_results": state.step_results,
         "workflow_metrics": state.workflow_metrics,
-        "messages": state.messages,
+        "messages": state.consume_pending_messages(),
         "error": state.error,
     }
 
@@ -598,6 +835,15 @@ def build_unified_workflow(checkpointer=None) -> StateGraph:
     """
     Build the unified LangGraph workflow.
     
+    v3 Architecture (with Retriever, Executor, and Verification nodes):
+    
+        START → initialize → enhance_prompt → plan
+              → context_retriever → supervisor_router
+              → agent (outputs diffs) → reviewer
+              → executor (applies diffs) → verification
+              → [loop back to agent OR advance_step]
+              → store_memory → finalize → END
+    
     Args:
         checkpointer: Optional LangGraph checkpointer for state persistence.
                       Use MemorySaver() for in-memory, SqliteSaver for disk.
@@ -609,30 +855,78 @@ def build_unified_workflow(checkpointer=None) -> StateGraph:
     
     # --- Add all nodes ---
     workflow.add_node("initialize", initialize_node)
+    workflow.add_node("chat", chat_node)
+    workflow.add_node("edit", edit_node)
+    workflow.add_node("debug", debug_node)
     workflow.add_node("enhance_prompt", enhance_prompt_node)
     workflow.add_node("plan", plan_node)
+    workflow.add_node("context_retriever", context_retriever_node)
     workflow.add_node("advance_step", advance_step_node)
     workflow.add_node("post_agent", post_agent_node)
+    workflow.add_node("data_resolution", data_resolution_node)
     workflow.add_node("ml_engineer", ml_engineer_node)
     workflow.add_node("backend_engineer", backend_engineer_node)
     workflow.add_node("frontend_engineer", frontend_engineer_node)
     workflow.add_node("integration_agent", integration_agent_node)
     workflow.add_node("reviewer", reviewer_node)
+    workflow.add_node("executor", _executor_node_fn)
+    workflow.add_node("verification", _verification_node_fn)
     workflow.add_node("store_memory", store_memory_node)
     workflow.add_node("finalize", finalize_node)
     
     # --- Define edges ---
     
-    # Entry: START -> initialize -> enhance_prompt -> plan
+    def mode_router(state: SharedState) -> str:
+        mode = getattr(state, "mode", state.metadata.get("mode", "agent"))
+        if mode == "chat":
+            return "chat"
+        elif mode == "edit":
+            return "edit"
+        elif mode == "debug":
+            return "debug"
+        else:
+            return "enhance_prompt"
+            
+    def plan_router(state: SharedState) -> str:
+        mode = getattr(state, "mode", state.metadata.get("mode", "agent"))
+        if mode in ("architect", "plan"):
+            return "finalize"
+        return "context_retriever"
+    
+    # Entry: START → initialize → mode_router
     workflow.add_edge(START, "initialize")
-    workflow.add_edge("initialize", "enhance_prompt")
+    
+    workflow.add_conditional_edges(
+        "initialize",
+        mode_router,
+        {
+            "chat": "chat",
+            "edit": "edit",
+            "debug": "debug",
+            "enhance_prompt": "enhance_prompt"
+        }
+    )
+    
+    workflow.add_edge("chat", "finalize")
+    workflow.add_edge("edit", "finalize")
+    workflow.add_edge("debug", "finalize")
     workflow.add_edge("enhance_prompt", "plan")
     
-    # After planning: the supervisor router decides what's next
     workflow.add_conditional_edges(
         "plan",
+        plan_router,
+        {
+            "finalize": "finalize",
+            "context_retriever": "context_retriever"
+        }
+    )
+    
+    # After context retrieval: the supervisor router decides which agent runs next
+    workflow.add_conditional_edges(
+        "context_retriever",
         supervisor_router,
         {
+            "data_resolution": "data_resolution",
             "ml_engineer": "ml_engineer",
             "backend_engineer": "backend_engineer",
             "frontend_engineer": "frontend_engineer",
@@ -642,13 +936,29 @@ def build_unified_workflow(checkpointer=None) -> StateGraph:
         }
     )
     
-    # After each engineer runs, go to reviewer (integration agent goes straight to post_agent)
-    workflow.add_edge("ml_engineer", "reviewer")
-    workflow.add_edge("backend_engineer", "reviewer")
-    workflow.add_edge("frontend_engineer", "reviewer")
-    workflow.add_edge("integration_agent", "post_agent")
+    # After each engineer runs, go to reviewer
+    # (integration agent and data_resolution skip review, go straight to post_agent/executor)
+    workflow.add_edge("data_resolution", "post_agent")
     
-    # Reviewer decides
+    def post_engineer_router(state: SharedState) -> str:
+        # In Phase 3/4, agentic loops handle execution and review internally
+        if getattr(settings, "AGENTIC_MODE", False):
+            return "post_agent"
+        return "reviewer"
+        
+    workflow.add_conditional_edges("ml_engineer", post_engineer_router, {"reviewer": "reviewer", "post_agent": "post_agent"})
+    workflow.add_conditional_edges("backend_engineer", post_engineer_router, {"reviewer": "reviewer", "post_agent": "post_agent"})
+    workflow.add_conditional_edges("frontend_engineer", post_engineer_router, {"reviewer": "reviewer", "post_agent": "post_agent"})
+    
+    # Integration agent still needs executor in legacy mode
+    def post_integration_router(state: SharedState) -> str:
+        if getattr(settings, "AGENTIC_MODE", False):
+            return "post_agent"
+        return "executor"
+        
+    workflow.add_conditional_edges("integration_agent", post_integration_router, {"executor": "executor", "post_agent": "post_agent"})
+    
+    # Reviewer decides: approved → executor, rejected → back to agent
     workflow.add_conditional_edges(
         "reviewer",
         reviewer_router,
@@ -657,36 +967,31 @@ def build_unified_workflow(checkpointer=None) -> StateGraph:
             "backend_engineer": "backend_engineer",
             "frontend_engineer": "frontend_engineer",
             "integration_agent": "integration_agent",
-            "post_agent": "post_agent"
+            "executor": "executor",
         }
     )
     
-    # After post_agent and advance_step, route again via supervisor
+    # After executor applies diffs, run verification checks
+    workflow.add_edge("executor", "verification")
+    
+    # Verification decides: passed → post_agent, failed → back to agent with feedback
     workflow.add_conditional_edges(
-        "post_agent",
-        supervisor_router,
+        "verification",
+        verification_router,
         {
             "ml_engineer": "ml_engineer",
             "backend_engineer": "backend_engineer",
             "frontend_engineer": "frontend_engineer",
             "integration_agent": "integration_agent",
-            "advance_step": "advance_step",
-            "store_memory": "store_memory",
+            "post_agent": "post_agent",
         }
     )
     
-    workflow.add_conditional_edges(
-        "advance_step",
-        supervisor_router,
-        {
-            "ml_engineer": "ml_engineer",
-            "backend_engineer": "backend_engineer",
-            "frontend_engineer": "frontend_engineer",
-            "integration_agent": "integration_agent",
-            "advance_step": "advance_step",
-            "store_memory": "store_memory",
-        }
-    )
+    # After post_agent, re-retrieve context and route via supervisor
+    workflow.add_edge("post_agent", "context_retriever")
+    
+    # After advance_step, re-retrieve context and route via supervisor
+    workflow.add_edge("advance_step", "context_retriever")
     
     # After memory storage, finalize and end
     workflow.add_edge("store_memory", "finalize")
@@ -758,7 +1063,7 @@ class UnifiedWorkflow:
             return SharedState(**result)
         return result
     
-    async def run_async(self, user_request: str, dataset_path: str = None, resume_from_plan: bool = False, thread_id: str = None) -> SharedState:
+    async def run_async(self, user_request: str, dataset_path: str = None, mode: str = "agent", resume_from_plan: bool = False, thread_id: str = None) -> SharedState:
         """
         Run the complete workflow asynchronously.
         If resume_from_plan is True, it continues execution from the checkpoint.
@@ -769,7 +1074,7 @@ class UnifiedWorkflow:
             # Resume from checkpoint
             result = await asyncio.to_thread(self.graph.invoke, None, config)
         else:
-            initial_state = SharedState(user_request=user_request)
+            initial_state = SharedState(user_request=user_request, mode=mode)
             if dataset_path:
                 initial_state.dataset_path = dataset_path
             
@@ -778,6 +1083,32 @@ class UnifiedWorkflow:
         if isinstance(result, dict):
             return SharedState(**result)
         return result
+        
+    async def run_async_stream(self, user_request: str, dataset_path: str = None, mode: str = "agent", resume_from_plan: bool = False, thread_id: str = None):
+        """
+        Run the complete workflow asynchronously and yield stream updates.
+        Yields (node_name, state_update_dict)
+        """
+        config = {"configurable": {"thread_id": thread_id or str(uuid.uuid4())}}
+        
+        if resume_from_plan:
+            async for event in self.graph.astream(None, config, stream_mode="updates"):
+                for node_name, state_update in event.items():
+                    yield node_name, state_update
+        else:
+            initial_state = SharedState(user_request=user_request, mode=mode)
+            if dataset_path:
+                initial_state.dataset_path = dataset_path
+            async for event in self.graph.astream(initial_state, config, stream_mode="updates"):
+                for node_name, state_update in event.items():
+                    yield node_name, state_update
+
+    def get_state(self, thread_id: str) -> SharedState:
+        config = {"configurable": {"thread_id": thread_id}}
+        state_dict = self.graph.get_state(config).values
+        if isinstance(state_dict, dict):
+            return SharedState(**state_dict)
+        return state_dict
 
 
 # ================================================================
@@ -794,13 +1125,13 @@ def _get_workflow() -> UnifiedWorkflow:
     return _workflow_instance
 
 
-async def run_planning_workflow(user_request: str, thread_id: str = None) -> SharedState:
+async def run_planning_workflow(user_request: str, mode: str = "agent", thread_id: str = None) -> SharedState:
     """
     Backward-compatible async wrapper.
     Used by: routes.py, ws.py
     """
     workflow = _get_workflow()
-    return await workflow.run_async(user_request, thread_id=thread_id)
+    return await workflow.run_async(user_request, mode=mode, thread_id=thread_id)
 
 
 def create_autopilot_workflow(memory=None):

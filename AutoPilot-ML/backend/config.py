@@ -45,12 +45,13 @@ class Settings(BaseSettings):
     FAST_TEMPERATURE: float = 0.0
     
     # Token/context management
-    MAX_CONTEXT_TOKENS: int = 4096  # Reduced for low RAM environments
+    MAX_CONTEXT_TOKENS: int = 16384  # Optimized for 16GB+ RAM / GPU
     MAX_OUTPUT_TOKENS: int = 4096
     CONTEXT_RESERVE_TOKENS: int = 512  # Reserve for system overhead
     
     # Execution sandbox
     SANDBOX_ENABLED: bool = True
+    SANDBOX_MODE: str = "venv"  # "docker", "venv", or "disabled"
     SANDBOX_TIMEOUT_SECONDS: int = 300
     SANDBOX_MEMORY_LIMIT_MB: int = 512
     SANDBOX_DOCKER_IMAGE: str = "python:3.10-slim"
@@ -65,6 +66,12 @@ class Settings(BaseSettings):
     
     # Autonomy controls
     AUTONOMY_LEVEL: str = "fully_autonomous"  # confirm_every_step, batch_approve, fully_autonomous
+    
+    # Phase 3: Agentic loop mode
+    AGENTIC_MODE: bool = True  # True = tool-calling loop, False = legacy retry pipeline
+    AGENTIC_MAX_ITERATIONS: int = 15  # Max tool-call iterations per agent run
+    AGENTIC_TOKEN_BUDGET: int = 100_000  # Max tokens per agentic loop run
+    MAX_BUDGET_TOKENS: int = 500_000  # Max tokens for the entire workflow run (Phase 6)
     
     # Telemetry
     TELEMETRY_ENABLED: bool = True

@@ -37,3 +37,13 @@ requests>=2.31.0
 # === System Diagnostics ===
 psutil>=5.9.0
 pywebview>=4.4.1
+
+# === Codebase Indexing (AST Chunking) ===
+tree-sitter>=0.23.0
+tree-sitter-python>=0.23.0
+tree-sitter-javascript>=0.23.0
+
+# === Verification Tools ===
+ruff>=0.8.0
+mypy>=1.13.0
+
